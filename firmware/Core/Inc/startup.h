@@ -39,9 +39,6 @@ extern void step_test_stop(void);
 extern void step_test_check_watchdog(void);
 extern bool step_test_is_active(void);
 
-extern uint16_t sin_table_U[SIN_TABLE_SIZE];
-extern uint16_t sin_table_V[SIN_TABLE_SIZE];
-extern uint16_t sin_table_W[SIN_TABLE_SIZE];
 extern bool     ready_for_update_pwm;
 extern bool     finished_foc_startup;
 #endif /* INC_STARTUP_H_ */

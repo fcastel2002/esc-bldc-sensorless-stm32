@@ -33,6 +33,7 @@
 
 - Firmware configure/build from `firmware/`: `cmake --preset Debug` then `cmake --build --preset Debug`.
 - Firmware release build from `firmware/`: `cmake --preset Release` then `cmake --build --preset Release`.
+- Release compiles and links with `-flto` (set in `cmake/gcc-arm-none-eabi.cmake`), about 10 KB below Debug; Debug stays without LTO for debugging. Flash is 62 KB (the last 2 KB hold the config), so check `FLASH:` in the link output after adding code.
 - Firmware post-build Doxygen generation is enabled by default via `ESC_BUILD_CODE_DOCS`; disable for faster local builds with `cmake --preset Debug -DESC_BUILD_CODE_DOCS=OFF`.
 - Run GUI from repo root: `dotnet run --project gui\EscGui\src\Esc.Web\Esc.Web.csproj`, then open `http://localhost:5187`.
 - Build GUI project: `dotnet build gui\EscGui\src\Esc.Web\Esc.Web.csproj`.
@@ -59,7 +60,7 @@
 - Communication transport is selected only at boot by `PB8`: HIGH/open is USB FS Custom HID on `PA11/PA12`; LOW is UART on `USART1 PB6/PB7 115200 8N1`. Do not add runtime transport switching.
 - All protocol frames are fixed 64 bytes, little-endian, magic `0xEC 0xB1`, version `0x01`, CRC16-CCITT-FALSE over bytes `0..61`.
 - Main protocol effects live in `firmware/Core/Src/comm_protocol.c`; transport selection is in `comm_transport.c`; periodic communication/telemetry facade is in `comm.c`.
-- `foc_startup()` is historical naming: it is open-loop sinusoidal/SPWM startup, not field-oriented control and not a current loop.
+- `foc_startup()` is historical naming: it is open-loop sinusoidal/SPWM startup, not field-oriented control and not a current loop. Its sine is a precomputed `const` table in `startup.c` (V/W read it at 120/240 degree offsets); do not reintroduce `sinf()`/`cosf()`, which pull about 4.8 KB of libm.
 - `SET_CONFIG` and `RESET_CONFIG` update active RAM only; flash persistence requires explicit `SAVE_CONFIG`.
 - RPM PI v2 stores gains as floats but executes Q16.16; `KP_RPM/KI_RPM` payloads use `int16` hundredths. KD is fixed at zero.
 - In `CLOSEDLOOP`, `PWM_FREQ`, `KP`, `KI`, and `KD` apply hot; other config changes use the deferred `CONFIG` path.

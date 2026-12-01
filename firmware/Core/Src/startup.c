@@ -19,28 +19,74 @@ volatile uint16_t zero_crossings = 0;
 bool ready_for_update_pwm = true;
 bool finished_foc_startup = false;
 
-uint16_t sin_table_U[SIN_TABLE_SIZE] = {0};
-uint16_t sin_table_V[SIN_TABLE_SIZE] = {0};
-uint16_t sin_table_W[SIN_TABLE_SIZE] = {0};
-
 static uint16_t phase_counter = 0;
 static uint32_t startup_start_tick = 0;
 static uint32_t sine_drive_last_command_tick = 0;
 static uint32_t step_test_last_command_tick = 0;
 static SineDriveSettings manual_settings = {0};
 
+/* One electrical period of (sin(x) * 0.5 + 0.5) * Q15_MAX, x = 2*pi*i/SIN_TABLE_SIZE.
+ * Precomputed so the firmware does not link sinf() (about 4.8 KB of libm).
+ * Regenerate with: int((math.sin(2*math.pi*i/359)*0.5+0.5)*32760). */
+static const uint16_t sine_table[SIN_TABLE_SIZE] = {
+  16380, 16666, 16953, 17239, 17525, 17811, 18096, 18381, 18665, 18949,
+  19232, 19514, 19794, 20074, 20353, 20630, 20907, 21181, 21455, 21727,
+  21997, 22265, 22532, 22797, 23059, 23320, 23579, 23835, 24089, 24341,
+  24590, 24837, 25081, 25323, 25562, 25797, 26031, 26261, 26488, 26712,
+  26933, 27150, 27365, 27576, 27783, 27987, 28188, 28385, 28578, 28767,
+  28953, 29135, 29313, 29487, 29656, 29822, 29984, 30142, 30295, 30444,
+  30589, 30729, 30865, 30997, 31124, 31247, 31365, 31478, 31587, 31691,
+  31791, 31885, 31975, 32061, 32141, 32217, 32287, 32353, 32414, 32470,
+  32522, 32568, 32609, 32645, 32677, 32703, 32724, 32741, 32752, 32758,
+  32759, 32756, 32747, 32733, 32714, 32690, 32662, 32628, 32589, 32545,
+  32497, 32443, 32384, 32321, 32253, 32180, 32101, 32019, 31931, 31839,
+  31741, 31640, 31533, 31422, 31306, 31186, 31061, 30932, 30798, 30660,
+  30517, 30370, 30219, 30063, 29904, 29740, 29572, 29400, 29224, 29044,
+  28861, 28673, 28482, 28287, 28088, 27886, 27680, 27471, 27258, 27042,
+  26823, 26600, 26375, 26146, 25914, 25680, 25442, 25202, 24959, 24714,
+  24466, 24215, 23962, 23707, 23450, 23190, 22928, 22664, 22399, 22131,
+  21862, 21591, 21318, 21044, 20769, 20492, 20214, 19934, 19654, 19373,
+  19090, 18807, 18523, 18239, 17954, 17668, 17382, 17096, 16809, 16523,
+  16236, 15950, 15663, 15377, 15091, 14805, 14520, 14236, 13952, 13669,
+  13386, 13105, 12825, 12545, 12267, 11990, 11715, 11441, 11168, 10897,
+  10628, 10360, 10095,  9831,  9569,  9309,  9052,  8797,  8544,  8293,
+   8045,  7800,  7557,  7317,  7079,  6845,  6613,  6384,  6159,  5936,
+   5717,  5501,  5288,  5079,  4873,  4671,  4472,  4277,  4086,  3898,
+   3715,  3535,  3359,  3187,  3019,  2855,  2696,  2540,  2389,  2242,
+   2099,  1961,  1827,  1698,  1573,  1453,  1337,  1226,  1119,  1018,
+    920,   828,   740,   658,   579,   506,   438,   375,   316,   262,
+    214,   170,   131,    97,    69,    45,    26,    12,     3,     0,
+      1,     7,    18,    35,    56,    82,   114,   150,   191,   237,
+    289,   345,   406,   472,   542,   618,   698,   784,   874,   968,
+   1068,  1172,  1281,  1394,  1512,  1635,  1762,  1894,  2030,  2170,
+   2315,  2464,  2617,  2775,  2937,  3103,  3272,  3446,  3624,  3806,
+   3992,  4181,  4374,  4571,  4772,  4976,  5183,  5394,  5609,  5826,
+   6047,  6271,  6498,  6728,  6962,  7197,  7436,  7678,  7922,  8169,
+   8418,  8670,  8924,  9180,  9439,  9700,  9962, 10227, 10494, 10762,
+  11032, 11304, 11578, 11852, 12129, 12406, 12685, 12965, 13245, 13527,
+  13810, 14094, 14378, 14663, 14948, 15234, 15520, 15806, 16093,
+};
+
+/* Phases V and W read the same table 120 and 240 degrees behind U. 359 is not a
+ * multiple of 3, so the offsets are rounded (0.33 degree error, irrelevant for
+ * the open-loop startup). The direction swaps V and W. */
+#define SINE_OFFSET_120 120U
+#define SINE_OFFSET_240 239U
+
+static uint16_t sine_offset_V = SINE_OFFSET_120;
+static uint16_t sine_offset_W = SINE_OFFSET_240;
+
 static void generate_sine_tables(uint8_t selected_direction)
 {
-  for (uint16_t i = 0; i < SIN_TABLE_SIZE; i++) {
-    float angle = 2.0f * (float)M_PI * i / SIN_TABLE_SIZE;
-    uint16_t u = (uint16_t)((sinf(angle) * 0.5f + 0.5f) * Q15_MAX);
-    uint16_t v = (uint16_t)((sinf(angle - 2.0f * (float)M_PI / 3.0f) * 0.5f + 0.5f) * Q15_MAX);
-    uint16_t w = (uint16_t)((sinf(angle - 4.0f * (float)M_PI / 3.0f) * 0.5f + 0.5f) * Q15_MAX);
+  sine_offset_V = selected_direction == 0U ? SINE_OFFSET_120 : SINE_OFFSET_240;
+  sine_offset_W = selected_direction == 0U ? SINE_OFFSET_240 : SINE_OFFSET_120;
+}
 
-    sin_table_U[i] = u;
-    sin_table_V[i] = selected_direction == 0U ? v : w;
-    sin_table_W[i] = selected_direction == 0U ? w : v;
-  }
+static uint16_t sine_at(uint16_t phase, uint16_t lag)
+{
+  uint16_t index = phase >= lag ? (uint16_t)(phase - lag)
+                                : (uint16_t)(phase + SIN_TABLE_SIZE - lag);
+  return sine_table[index];
 }
 
 static uint32_t sine_timer_clock_hz(void)
@@ -121,13 +167,13 @@ static void write_sine_pwm(uint16_t amplitude_permille)
 
   uint32_t pwm_arr = TIM1->ARR;
   uint64_t divisor = (uint64_t)Q15_MAX * 1000U;
-  uint16_t du = (uint16_t)(((uint64_t)sin_table_U[phase_counter] *
+  uint16_t du = (uint16_t)(((uint64_t)sine_table[phase_counter] *
                             amplitude_permille * pwm_arr) /
                            divisor);
-  uint16_t dv = (uint16_t)(((uint64_t)sin_table_V[phase_counter] *
+  uint16_t dv = (uint16_t)(((uint64_t)sine_at(phase_counter, sine_offset_V) *
                             amplitude_permille * pwm_arr) /
                            divisor);
-  uint16_t dw = (uint16_t)(((uint64_t)sin_table_W[phase_counter] *
+  uint16_t dw = (uint16_t)(((uint64_t)sine_at(phase_counter, sine_offset_W) *
                             amplitude_permille * pwm_arr) /
                            divisor);
 
