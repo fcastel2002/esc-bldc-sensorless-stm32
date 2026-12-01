@@ -9,6 +9,7 @@
 #include "motor_control.h"
 #include "hard_config.h"
 #include "zc_diag.h"
+#include "zc_sampler.h"
 
 #pragma GCC optimize("Os")
 
@@ -16,6 +17,11 @@
 void HAL_TIM_IC_CaptureCallback(TIM_HandleTypeDef* htim)
 {
   if (htim->Instance == TIM2) {
+#if ESC_ZC_SAMPLED
+    /* El cruce por cero lo detecta zc_sampler.c (muestreo en TIM1_CC4); las
+     * capturas de TIM2 solo se usan para el diagnostico en FREEWHEEL. */
+    if (app_state != FREEWHEEL) return;
+#endif
     __disable_irq();
     if (app_state == FREEWHEEL) {
       zc_diag_handle_tim2_capture(htim);

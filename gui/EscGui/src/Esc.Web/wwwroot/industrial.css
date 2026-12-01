@@ -880,6 +880,26 @@ input[type="range"] {
     grid-column: 1 / -1;
 }
 
+.zc-diag-title {
+    margin: 14px 0 8px;
+    font-size: 0.78rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.zc-diag-title small {
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.zc-period {
+    display: inline-block;
+    margin-right: 10px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
 .kpi span {
     color: var(--text-muted);
     font-size: 0.68rem;

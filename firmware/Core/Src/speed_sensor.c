@@ -1,5 +1,6 @@
 #include "speed_sensor.h"
 #include "hard_config.h"
+#include "zc_sampler.h"
 
 
 
@@ -15,6 +16,7 @@ static volatile uint8_t    speed_measurement_ready         = 0;
 // VARIABLES PARA CHEQUEO DE CALIDAD DEL CRUCE POR CERO
 static uint16_t  last_W_timestamp = 0;
 static uint16_t  W_periods[ZCP_TO_CHECK];
+static uint8_t   W_rising[ZCP_TO_CHECK];
 static uint8_t   W_period_idx             = 0;
 static uint8_t   valid_W_zcp              = 0;
 //====================================================
@@ -307,7 +309,7 @@ uint16_t filtro_media_movil_zc(uint16_t measurement)
   return (uint16_t)new_speed;
 }
 
-void speed_sensor_handle_W_measurement(uint16_t current_timestamp)
+void speed_sensor_handle_W_measurement(uint16_t current_timestamp, bool rising)
 {
     speed_sensor_process_phase_measurement(0, current_timestamp); // Fase W = índice 0
 
@@ -319,6 +321,7 @@ void speed_sensor_handle_W_measurement(uint16_t current_timestamp)
             period = current_timestamp - last_W_timestamp;
         }
         W_periods[W_period_idx] = period;
+        W_rising[W_period_idx]  = rising ? 1U : 0U;
         W_period_idx            = (W_period_idx + 1) % ZCP_TO_CHECK;
         if (valid_W_zcp < ZCP_TO_CHECK) {
             valid_W_zcp++;
@@ -346,6 +349,17 @@ void speed_sensor_handle_W_measurement(uint16_t current_timestamp)
                     consistent_zero_crossing = 0;
                 }
             }
+            /* Copia del chequeo para diagnostico, del intervalo mas viejo al mas nuevo
+             * (W_period_idx apunta al mas viejo del anillo). */
+            uint16_t ordered[ZCP_TO_CHECK];
+            uint8_t  rising_mask = 0U;
+            for (uint8_t i = 0; i < ZCP_TO_CHECK; i++) {
+                uint8_t k  = (uint8_t)((W_period_idx + i) % ZCP_TO_CHECK);
+                ordered[i] = W_periods[k];
+                if (W_rising[k]) rising_mask |= (uint8_t)(1U << i);
+            }
+            zc_run_diag_record_w_check(ordered, rising_mask,
+                                       (avg_period > 20 && is_consistent) ? 1U : 0U);
             valid_W_zcp = 0;
         }
     }

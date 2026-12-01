@@ -41,6 +41,8 @@ void        pi_control(void);
 extern void detect_motor(void);
 extern void     zero_crossing_handler(uint8_t phase, uint16_t capture_timestamp);
 extern void     motor_control_arm_zc_blanking(void);
+/** true mientras dura la ventana de blanking post conmutacion (RUNNING/CLOSEDLOOP). */
+extern bool     motor_control_zc_blanked(uint16_t now);
 extern void     check_motor_status(void);
 extern void     stop_motor(uint8_t mode);
 /* Start the TIM4 CC1 control-period interrupt without enabling the TIM4_CH1

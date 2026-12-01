@@ -147,6 +147,48 @@ public sealed class ProtocolTests
     }
 
     [Fact]
+    public void DecodeStatusReadsZcDiagnosticsExtension()
+    {
+        byte[] payload = new byte[50];
+        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(31, 2), 3);
+        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(33, 2), 1200);
+        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(35, 2), 17);
+        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(37, 2), 0);
+        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(39, 2), 42);
+        ushort[] periods = [7200, 10800, 7200, 10800];
+        for (int i = 0; i < periods.Length; i++)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(41 + 2 * i, 2), periods[i]);
+        }
+        payload[49] = 0x80 | 0b1010; // sampled detector, intervals 1 and 3 end on a rising edge
+        byte[] raw = EscProtocol.BuildFrame(3, CommOpcode.GetStatus, 0, payload, CommFrameType.Response, CommStatus.Ok);
+
+        ZcRunDiagnostics? zc = EscProtocol.DecodeStatus(EscProtocol.Parse(raw)).ZcDiagnostics;
+
+        Assert.NotNull(zc);
+        Assert.True(zc!.SampledDetector);
+        Assert.Equal(3, zc.RestartCount);
+        Assert.Equal(1200, zc.ZcEvents);
+        Assert.Equal(17, zc.Glitches);
+        Assert.Equal(0, zc.WChecksPassed);
+        Assert.Equal(42, zc.WChecksFailed);
+        Assert.Equal(periods, zc.WPeriodTicks);
+        Assert.False(zc.EndsOnRisingEdge(0));
+        Assert.True(zc.EndsOnRisingEdge(1));
+        Assert.Equal(40.0, zc.PeriodMs(0), 6);
+        Assert.Equal(0.2, zc.MaxDeviationFraction!.Value, 6);
+        Assert.Equal(0.4, zc.RiseFallAsymmetryFraction!.Value, 6);
+    }
+
+    [Fact]
+    public void DecodeStatus31BytePayloadHasNoZcDiagnostics()
+    {
+        byte[] raw = EscProtocol.BuildFrame(3, CommOpcode.GetStatus, 0, new byte[31], CommFrameType.Response, CommStatus.Ok);
+
+        Assert.Null(EscProtocol.DecodeStatus(EscProtocol.Parse(raw)).ZcDiagnostics);
+    }
+
+    [Fact]
     public void DecodeStatusLegacyPayloadHasNoPowerReading()
     {
         byte[] raw = EscProtocol.BuildFrame(3, CommOpcode.GetStatus, 0, new byte[10], CommFrameType.Response, CommStatus.Ok);

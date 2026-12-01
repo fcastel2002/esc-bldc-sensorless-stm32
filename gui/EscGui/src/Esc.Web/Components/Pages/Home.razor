@@ -151,6 +151,27 @@
                         <div class="kpi"><span>Stall</span><strong class="@FlagClass(Snapshot.Status?.MotorStalled, true)">@BoolText(Snapshot.Status?.MotorStalled)</strong></div>
                         <div class="kpi"><span>Cruces ZC</span><strong class="@FlagClass(Snapshot.Status?.ConsistentZeroCrossing, false)">@BoolText(Snapshot.Status?.ConsistentZeroCrossing)</strong></div>
                     </div>
+                    @if (Snapshot.Status?.ZcDiagnostics is { } zc)
+                    {
+                        <h3 class="zc-diag-title">Diagnostico ZC <small>@(zc.SampledDetector ? "muestreo sincronizado" : "flanco (input capture)")</small></h3>
+                        <div class="kpi-grid">
+                            <div class="kpi"><span>Reinicios</span><strong>@zc.RestartCount</strong></div>
+                            <div class="kpi"><span>Cruces</span><strong>@zc.ZcEvents</strong></div>
+                            <div class="kpi"><span>Glitches</span><strong>@zc.Glitches</strong></div>
+                            <div class="kpi"><span>Chequeos W</span><strong>@zc.WChecksPassed <small>ok</small> / @zc.WChecksFailed <small>fallo</small></strong></div>
+                            <div class="kpi"><span>Desvio max</span><strong class="@ZcDeviationClass(zc.MaxDeviationFraction)">@Pct(zc.MaxDeviationFraction) <small>lim 25 %</small></strong></div>
+                            <div class="kpi"><span>Subida - bajada</span><strong>@Pct(zc.RiseFallAsymmetryFraction)</strong></div>
+                        </div>
+                        @if (zc.HasWCheck)
+                        {
+                            <p class="hint">Ultimos intervalos de W:
+                                @for (int i = 0; i < zc.WPeriodTicks.Count; i++)
+                                {
+                                    <span class="zc-period">@(zc.EndsOnRisingEdge(i) ? "↑" : "↓") @zc.PeriodMs(i).ToString("0.00", Inv) ms</span>
+                                }
+                            </p>
+                        }
+                    }
                 </div>
             </section>
 
@@ -663,6 +684,16 @@
             null => "-"
         };
     }
+
+    private static string Pct(double? fraction) =>
+        fraction is { } f ? (f * 100.0).ToString("0.0", Inv) + " %" : "-";
+
+    private static string ZcDeviationClass(double? fraction) => fraction switch
+    {
+        null => string.Empty,
+        > ZcRunDiagnostics.ToleranceFraction => "text-bad",
+        _ => "text-ok"
+    };
 
     private static string FlagClass(bool? value, bool trueIsBad) => value switch
     {

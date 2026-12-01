@@ -62,6 +62,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Core/Src/speed_sensor.c
     Core/Src/bldc_driver.c
     Core/Src/zc_diag.c
+    Core/Src/zc_sampler.c
     Core/Src/load_sweep.c
     Core/Src/utilities.c
     Core/Src/usb_device.c
@@ -104,6 +105,13 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
 
     # Add user defined libraries
 )
+
+option(ESC_ZC_SAMPLED "Zero crossing by PWM-synchronised sampling (TIM1_CC4) instead of TIM2 edge capture" ON)
+if(ESC_ZC_SAMPLED)
+    target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE ESC_ZC_SAMPLED=1)
+else()
+    target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE ESC_ZC_SAMPLED=0)
+endif()
 
 option(ESC_BUILD_CODE_DOCS "Generate Doxygen code documentation after firmware builds" ON)
 

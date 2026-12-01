@@ -7,6 +7,7 @@
 
 #include "motor_control.h"
 #include "rpm_pi_controller.h"
+#include "zc_sampler.h"
 #include <stdlib.h>
 #include <math.h>
 #include "stm32f1xx_hal.h"
@@ -221,6 +222,11 @@ static bool zc_capture_is_blanked(uint16_t capture_timestamp)
   return (uint16_t)(capture_timestamp - zc_blanking_start_count) < zc_blanking_ticks;
 }
 
+bool motor_control_zc_blanked(uint16_t now)
+{
+  return state_allows_commutation() && zc_capture_is_blanked(now);
+}
+
 void motor_control_arm_zc_blanking(void)
 {
   zc_blanking_start_count = (uint16_t)__HAL_TIM_GET_COUNTER(&htim2);
@@ -237,18 +243,24 @@ static void commutate(bool update_timestamp){
 void zero_crossing_handler(uint8_t phase, uint16_t capture_timestamp)
 {
   if (state_allows_commutation() && zc_capture_is_blanked(capture_timestamp)) return;
+  if (state_allows_commutation()) zc_run_diag_count_event();
 
   switch (phase) {
-  case 1: // Fase W
+  case 1: { // Fase W
+    /* Flanco de este cruce, leido antes de que commutate() cambie la polaridad:
+     * CCxP = 0 en TIM2 significa que se esperaba un flanco ascendente. */
+    uint32_t w_ccp = TIM_CCER_CC1P << zc_phase_to_tim_channel(PHASE_W);
+    bool w_rising = (TIM2->CCER & w_ccp) == 0U;
 
     commutate(true);
 
     // Procesar medición de velocidad para fase W
     if (state_allows_speed_measurement()) {
-      speed_sensor_handle_W_measurement(capture_timestamp);
+      speed_sensor_handle_W_measurement(capture_timestamp, w_rising);
     }
     if(state_allows_speed_update()) speed_sensor_handle_consensus();
     break;
+  }
 
   case 2: // Fase U
     commutate(false);

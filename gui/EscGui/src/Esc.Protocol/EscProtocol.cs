@@ -369,7 +369,27 @@ public static class EscProtocol
                 : null,
             frame.Payload.Length >= 30 ? BinaryPrimitives.ReadUInt16LittleEndian(frame.Payload.AsSpan(26, 2)) : null,
             frame.Payload.Length >= 30 ? BinaryPrimitives.ReadUInt16LittleEndian(frame.Payload.AsSpan(28, 2)) : null,
-            frame.Payload.Length >= 31 && frame.Payload[30] != 0);
+            frame.Payload.Length >= 31 && frame.Payload[30] != 0,
+            frame.Payload.Length >= 50 ? DecodeZcDiagnostics(frame.Payload.AsSpan(31, 19)) : null);
+    }
+
+    private static ZcRunDiagnostics DecodeZcDiagnostics(ReadOnlySpan<byte> p)
+    {
+        var periods = new ushort[4];
+        for (int i = 0; i < periods.Length; i++)
+        {
+            periods[i] = BinaryPrimitives.ReadUInt16LittleEndian(p.Slice(10 + 2 * i, 2));
+        }
+
+        return new ZcRunDiagnostics(
+            SampledDetector: (p[18] & 0x80) != 0,
+            RestartCount: BinaryPrimitives.ReadUInt16LittleEndian(p[..2]),
+            ZcEvents: BinaryPrimitives.ReadUInt16LittleEndian(p.Slice(2, 2)),
+            Glitches: BinaryPrimitives.ReadUInt16LittleEndian(p.Slice(4, 2)),
+            WChecksPassed: BinaryPrimitives.ReadUInt16LittleEndian(p.Slice(6, 2)),
+            WChecksFailed: BinaryPrimitives.ReadUInt16LittleEndian(p.Slice(8, 2)),
+            WPeriodTicks: periods,
+            WRisingMask: (byte)(p[18] & 0x0F));
     }
 
     public static byte[] LoadSweepStartPayload(LoadSweepRequest request)

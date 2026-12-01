@@ -12,10 +12,68 @@ public sealed record EscStatus(
     PowerMonitorReading? Power = null,
     ushort? ReferenceRpm = null,
     ushort? DutyE4 = null,
-    bool LoadSweepActive = false)
+    bool LoadSweepActive = false,
+    ZcRunDiagnostics? ZcDiagnostics = null)
 {
     /// <summary>Commanded PWM duty in percent (GET_STATUS bytes 28..29), when reported.</summary>
     public double? DutyPercent => DutyE4 is { } duty ? duty / 100.0 : null;
+}
+
+/// <summary>
+/// Zero-crossing diagnostics for the current run (GET_STATUS bytes 31..49). Counters reset on RUN.
+/// The W intervals are the four that fed the last RUNNING to CLOSEDLOOP consistency check, oldest first.
+/// </summary>
+public sealed record ZcRunDiagnostics(
+    bool SampledDetector,
+    ushort RestartCount,
+    ushort ZcEvents,
+    ushort Glitches,
+    ushort WChecksPassed,
+    ushort WChecksFailed,
+    IReadOnlyList<ushort> WPeriodTicks,
+    byte WRisingMask)
+{
+    /// <summary>TIM2 tick: 72 MHz / (PSC 399 + 1).</summary>
+    public const double TickMicroseconds = 400.0 / 72.0;
+
+    /// <summary>Tolerance of the firmware consistency check (SPEED_TOLERANCE_PCT).</summary>
+    public const double ToleranceFraction = 0.25;
+
+    public bool HasWCheck => WPeriodTicks.Any(p => p != 0);
+
+    public double PeriodMs(int index) => WPeriodTicks[index] * TickMicroseconds / 1000.0;
+
+    public bool EndsOnRisingEdge(int index) => (WRisingMask & (1 << index)) != 0;
+
+    public double? MeanPeriodMs => HasWCheck ? WPeriodTicks.Average(p => (double)p) * TickMicroseconds / 1000.0 : null;
+
+    /// <summary>Largest deviation of one interval from the mean, as a fraction (the check fails above 0.25).</summary>
+    public double? MaxDeviationFraction
+    {
+        get
+        {
+            if (!HasWCheck) return null;
+            double mean = WPeriodTicks.Average(p => (double)p);
+            return mean <= 0 ? null : WPeriodTicks.Max(p => Math.Abs(p - mean)) / mean;
+        }
+    }
+
+    /// <summary>
+    /// (mean of intervals ending on a rising edge - mean of those ending on a falling edge) / overall mean.
+    /// A large value means rising and falling crossings are detected with different delays.
+    /// </summary>
+    public double? RiseFallAsymmetryFraction
+    {
+        get
+        {
+            if (!HasWCheck) return null;
+            var rising = Enumerable.Range(0, WPeriodTicks.Count).Where(EndsOnRisingEdge).Select(i => (double)WPeriodTicks[i]).ToList();
+            var falling = Enumerable.Range(0, WPeriodTicks.Count).Where(i => !EndsOnRisingEdge(i)).Select(i => (double)WPeriodTicks[i]).ToList();
+            if (rising.Count == 0 || falling.Count == 0) return null;
+            double mean = WPeriodTicks.Average(p => (double)p);
+            return mean <= 0 ? null : (rising.Average() - falling.Average()) / mean;
+        }
+    }
 }
 
 [Flags]

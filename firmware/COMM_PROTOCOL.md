@@ -108,8 +108,17 @@ configuration.
 | 26..27 | `uint16` | slew-limited speed reference applied to the PI, RPM (equals the setpoint when `SPEED_RAMP` is 0) |
 | 28..29 | `uint16` | commanded PWM duty, 1/10000 of the active `TIM1` period |
 | 30 | `uint8` | `1` while a `LOAD_SWEEP` is active |
+| 31..32 | `uint16` | `motor_restart_count` (automatic brake-and-restart cycles since boot) |
+| 33..34 | `uint16` | zero crossings accepted by `zero_crossing_handler` in `RUNNING`/`CLOSEDLOOP` this run |
+| 35..36 | `uint16` | sampled detector only: post-crossing runs that reverted before `ZC_SAMPLE_CONFIRM` samples (glitches) |
+| 37..38 | `uint16` | phase-W consistency checks passed this run (`RUNNING` to `CLOSEDLOOP` gate) |
+| 39..40 | `uint16` | phase-W consistency checks failed this run |
+| 41..48 | 4 x `uint16` | the four phase-W intervals of the last check, oldest first, TIM2 ticks (400/72 MHz = 5.556 us) |
+| 49 | `uint8` | bits 0..3: interval `i` ends on a rising W crossing; bit 7: `1` = PWM-synchronised sampled detector (`ESC_ZC_SAMPLED`), `0` = TIM2 edge capture |
 
-The current payload is 31 bytes; 18-, 20-, 24- and 26-byte variants (without the
+Counters in bytes 33..49 reset on `RUN`; all of them saturate at `0xFFFF`.
+
+The current payload is 50 bytes; 18-, 20-, 24-, 26- and 31-byte variants (without the
 trailing fields) are also accepted by the GUI. The probe only reports the sensor as
 present after the config register reads back the written value, so a floating
 bus that fakes an address ACK is not mistaken for an INA219. Legacy firmware returns 10 bytes; clients must

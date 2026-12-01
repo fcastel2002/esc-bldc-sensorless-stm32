@@ -11,6 +11,7 @@
 #include "startup.h"
 #include "state_machine.h"
 #include "zc_diag.h"
+#include "zc_sampler.h"
 
 #include <string.h>
 
@@ -718,13 +719,25 @@ execute_request(const uint8_t request[COMM_FRAME_SIZE],
     write_u16_le(&payload_out[26], motor_control_get_reference_rpm());
     write_u16_le(&payload_out[28], motor_control_get_duty_e4());
     payload_out[30] = load_sweep_is_active() ? 1U : 0U;
-    *payload_out_len = 31;
+    ZcRunDiag zc;
+    zc_run_diag_get(&zc);
+    write_u16_le(&payload_out[31], motor_restart_count);
+    write_u16_le(&payload_out[33], zc.zc_events);
+    write_u16_le(&payload_out[35], zc.glitches);
+    write_u16_le(&payload_out[37], zc.checks_ok);
+    write_u16_le(&payload_out[39], zc.checks_fail);
+    for (uint8_t i = 0; i < ZC_DIAG_W_PERIODS; i++) {
+      write_u16_le(&payload_out[41 + 2U * i], zc.w_periods[i]);
+    }
+    payload_out[49] = (uint8_t)((zc.w_rising_mask & 0x0FU) | (ESC_ZC_SAMPLED ? 0x80U : 0U));
+    *payload_out_len = 50;
     return COMM_STATUS_OK;
   }
 
   case COMM_OPCODE_RUN:
     if (payload_len != 0U) return COMM_STATUS_BAD_LENGTH;
     if (app_state != IDLE) return COMM_STATUS_INVALID_STATE;
+    zc_run_diag_reset();
     foc_startup();
     return COMM_STATUS_OK;
 
