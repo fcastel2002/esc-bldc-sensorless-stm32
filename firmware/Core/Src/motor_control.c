@@ -7,6 +7,7 @@
 
 #include "motor_control.h"
 #include "rpm_pi_controller.h"
+#include "step_response.h"
 #include "zc_sampler.h"
 #include <stdlib.h>
 #include <math.h>
@@ -341,6 +342,11 @@ void check_motor_status()
 
 __attribute__((optimize("Oz"))) void pi_control()
 {
+  uint16_t held_pwm;
+  if (step_response_isr_tick(&held_pwm)) {
+    bldc_set_pwm(held_pwm);
+    return;
+  }
   if (!speed_sensor_is_ready()) {
     return;
   }

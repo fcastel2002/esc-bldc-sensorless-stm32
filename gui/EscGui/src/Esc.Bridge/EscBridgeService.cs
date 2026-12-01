@@ -46,6 +46,10 @@ public sealed class EscBridgeService
     private readonly List<LoadSweepPoint> _loadSweepPoints = new();
     private DateTimeOffset? _loadSweepUpdatedAt;
     private string? _loadSweepError;
+    private StepResponseStatus? _stepResponseStatus;
+    private ushort[] _stepResponseSamples = Array.Empty<ushort>();
+    private DateTimeOffset? _stepResponseUpdatedAt;
+    private string? _stepResponseError;
     private readonly List<SavedLoadCurve> _savedCurves = new();
     private Guid? _tareCurveId;
 
@@ -1004,6 +1008,198 @@ public sealed class EscBridgeService
         return SendCommandAsync(CommOpcode.SaveConfig, (byte)parameter, Array.Empty<byte>(), cancellationToken);
     }
 
+    public async Task<CommandResult> StartStepResponseAsync(
+        StepResponseRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (IsEmergencyStopPending()) return CommandResult.Failed("ESTOP en curso.");
+        if (!AllowsGuiControl())
+        {
+            return CommandResult.Failed("Control bloqueado por el modo actual.");
+        }
+
+        string? invalid = ValidateStepResponse(request);
+        if (invalid is not null)
+        {
+            return CommandResult.Failed(invalid);
+        }
+
+        try
+        {
+            EscFrame response = await SendRequestAsync(
+                CommOpcode.StepResponse,
+                (byte)StepResponseCommand.Start,
+                EscProtocol.StepResponseStartPayload(request),
+                cancellationToken).ConfigureAwait(false);
+            CommandResult result = response.Status switch
+            {
+                CommStatus.Ok => CommandResult.Ok("Ensayo de escalon iniciado."),
+                CommStatus.InvalidState => new CommandResult(
+                    false, response.Status, "El ensayo solo arranca en IDLE o CLOSEDLOOP, sin barrido ni otro ensayo activo."),
+                CommStatus.UnderLimit or CommStatus.OverLimit => new CommandResult(
+                    false, response.Status, "El ESC rechazo los parametros (rpm fuera del rango activo o escalon/muestreo fuera de limites)."),
+                _ => CommandResult.FromStatus(response.Status)
+            };
+            if (result.Success)
+            {
+                lock (_stateGate)
+                {
+                    _stepResponseSamples = Array.Empty<ushort>();
+                    _stepResponseError = null;
+                }
+            }
+
+            await RefreshStepResponseAsync(cancellationToken).ConfigureAwait(false);
+            await RefreshStatusAfterCommandAsync(cancellationToken).ConfigureAwait(false);
+            return result;
+        }
+        catch (Exception ex)
+        {
+            SetError(DeviceConnectionState.Error, ex.Message);
+            return CommandResult.Failed(ex.Message);
+        }
+    }
+
+    /// <summary>Abort the step test; the PI resumes from the held duty. Allowed in every mode.</summary>
+    public async Task<CommandResult> AbortStepResponseAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            CommandResult result = await SendCommandAsync(
+                CommOpcode.StepResponse, (byte)StepResponseCommand.Abort, Array.Empty<byte>(), cancellationToken).ConfigureAwait(false);
+            await RefreshStepResponseAsync(cancellationToken).ConfigureAwait(false);
+            return result.Success ? CommandResult.Ok("Ensayo abortado; el PI retoma desde el duty actual.") : result;
+        }
+        catch (Exception ex)
+        {
+            SetError(DeviceConnectionState.Error, ex.Message);
+            return CommandResult.Failed(ex.Message);
+        }
+    }
+
+    /// <summary>Read the step-test status and, once the capture is finished, copy its samples.</summary>
+    public async Task<StepResponseSnapshot> RefreshStepResponseAsync(CancellationToken cancellationToken = default)
+    {
+        if (!_transport.IsOpen)
+        {
+            return Snapshot.StepResponse;
+        }
+
+        try
+        {
+            EscFrame statusFrame = await SendRequestAsync(
+                CommOpcode.StepResponse, (byte)StepResponseCommand.GetStatus, Array.Empty<byte>(), cancellationToken,
+                responseDeadlineMs: 500).ConfigureAwait(false);
+            StepResponseStatus status = EscProtocol.DecodeStepResponseStatus(statusFrame);
+
+            ushort[]? samples = null;
+            bool haveAll;
+            lock (_stateGate)
+            {
+                haveAll = _stepResponseSamples.Length == status.SampleCount;
+            }
+            if (!status.IsActive && status.SampleCount > 0 && !haveAll)
+            {
+                var fetched = new List<ushort>(status.SampleCount);
+                while (fetched.Count < status.SampleCount)
+                {
+                    byte[] payload = EscProtocol.UInt16Payload(checked((ushort)fetched.Count));
+                    EscFrame frame = await SendRequestAsync(
+                        CommOpcode.StepResponse, (byte)StepResponseCommand.GetSamples, payload, cancellationToken,
+                        responseDeadlineMs: 500).ConfigureAwait(false);
+                    StepResponseSampleBatch batch = EscProtocol.DecodeStepResponseSamples(frame);
+                    if (batch.Rpm.Count == 0) break;
+                    fetched.AddRange(batch.Rpm);
+                }
+                samples = fetched.ToArray();
+            }
+
+            lock (_stateGate)
+            {
+                if (status.IsActive || status.SampleCount == 0)
+                {
+                    _stepResponseSamples = Array.Empty<ushort>();
+                }
+                else if (samples is not null)
+                {
+                    _stepResponseSamples = samples;
+                }
+                _stepResponseStatus = status;
+                _stepResponseUpdatedAt = DateTimeOffset.UtcNow;
+                _stepResponseError = null;
+            }
+        }
+        catch (Exception ex) when (ex is EscProtocolException or TimeoutException)
+        {
+            _logger.LogDebug(ex, "Step response refresh failed.");
+            lock (_stateGate)
+            {
+                _stepResponseError = ex.Message;
+            }
+        }
+
+        Notify();
+        return Snapshot.StepResponse;
+    }
+
+    /// <summary>Background poll: follows a running step test and downloads the capture when it ends.</summary>
+    public async Task PollStepResponseAsync(CancellationToken cancellationToken = default)
+    {
+        if (!_transport.IsOpen) return;
+
+        bool follow;
+        lock (_stateGate)
+        {
+            follow = _stepResponseStatus is { } status &&
+                     (status.IsActive || status.SampleCount != _stepResponseSamples.Length);
+        }
+        if (!follow) return;
+
+        await RefreshStepResponseAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public string StepResponseCsv()
+    {
+        StepResponseSnapshot step = Snapshot.StepResponse;
+        var builder = new System.Text.StringBuilder();
+        builder.AppendLine("index,time_ms,rpm,duty_percent");
+        if (step.Status is { } status)
+        {
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
+            for (int i = 0; i < step.Samples.Count; i++)
+            {
+                double time = status.SampleTimeMs(i);
+                double duty = time <= 0 ? status.U0Percent : status.U1Percent;
+                builder.AppendLine(string.Create(culture, $"{i},{time:0.###},{step.Samples[i]},{duty:0.##}"));
+            }
+        }
+        return builder.ToString();
+    }
+
+    private static string? ValidateStepResponse(StepResponseRequest request)
+    {
+        double deltaPercent = Math.Abs(request.DeltaE4) / 100.0;
+        if (deltaPercent < CommConstants.StepResponseMinDeltaPercent ||
+            deltaPercent > CommConstants.StepResponseMaxDeltaPercent)
+        {
+            return $"El escalon de duty debe estar entre {CommConstants.StepResponseMinDeltaPercent} y {CommConstants.StepResponseMaxDeltaPercent} %.";
+        }
+        if (request.SampleDiv is < 1 or > CommConstants.StepResponseMaxSampleDiv)
+        {
+            return $"El divisor de muestreo debe estar entre 1 y {CommConstants.StepResponseMaxSampleDiv}.";
+        }
+        if (request.PreSamples > CommConstants.StepResponseMaxPreSamples)
+        {
+            return $"Las muestras previas no pueden superar {CommConstants.StepResponseMaxPreSamples}.";
+        }
+        if (request.SettleMs > CommConstants.StepResponseMaxSettleMs)
+        {
+            return $"El asentamiento no puede superar {CommConstants.StepResponseMaxSettleMs} ms.";
+        }
+        return null;
+    }
+
     public async Task<CommandResult> StartLoadSweepAsync(
         LoadSweepRequest request,
         CancellationToken cancellationToken = default)
@@ -1833,6 +2029,11 @@ public sealed class EscBridgeService
                 TareCurveId = _tareCurveId,
             })
         {
+            StepResponse = new StepResponseSnapshot(
+                _stepResponseStatus,
+                _stepResponseSamples,
+                _stepResponseUpdatedAt,
+                _stepResponseError),
             BusVoltageLoggingEnabled = _enabledLogs.Contains(LogParam.BusVoltage),
             BusCurrentLoggingEnabled = _enabledLogs.Contains(LogParam.BusCurrent),
             DutyLoggingEnabled = _enabledLogs.Contains(LogParam.Duty),

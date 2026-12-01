@@ -9,6 +9,7 @@
 #include "usart.h"
 #include "power_monitor.h"
 #include "load_sweep.h"
+#include "step_response.h"
 
 #pragma GCC optimize("Os")
 
@@ -54,6 +55,7 @@ __attribute__((optimize("Oz"))) App_States_t handleState(void)
 
   power_monitor_process();
   load_sweep_process();
+  step_response_process();
 
   if (app_state != IDLE && app_state != HARD_ERROR) {
     process_logging_queue();

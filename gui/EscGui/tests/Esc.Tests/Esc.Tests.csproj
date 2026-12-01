@@ -50,6 +50,9 @@
     <None Include="..\..\src\Esc.Web\Components\Pages\LoadCurves.razor"
           Link="TestAssets\LoadCurves.razor"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\Esc.Web\Components\Pages\StepResponse.razor"
+          Link="TestAssets\StepResponse.razor"
+          CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

@@ -5,6 +5,7 @@
 #include "flash_config.h"
 #include "hard_config.h"
 #include "load_sweep.h"
+#include "step_response.h"
 #include "motor_control.h"
 #include "power_monitor.h"
 #include "speed_sensor.h"
@@ -657,6 +658,96 @@ static uint8_t handle_load_sweep(uint8_t param,
   }
 }
 
+static bool step_response_allows_opcode(uint8_t opcode)
+{
+  return opcode == COMM_OPCODE_PING || opcode == COMM_OPCODE_GET_STATUS ||
+         opcode == COMM_OPCODE_STOP || opcode == COMM_OPCODE_ESTOP ||
+         opcode == COMM_OPCODE_GET_CONFIG || opcode == COMM_OPCODE_STEP_RESPONSE ||
+         (opcode >= COMM_OPCODE_LOG_START && opcode <= COMM_OPCODE_LOG_RATE);
+}
+
+static uint8_t handle_step_response(uint8_t param,
+                                    const uint8_t* payload,
+                                    uint16_t payload_len,
+                                    uint8_t* payload_out,
+                                    uint16_t* payload_out_len)
+{
+  switch (param) {
+  case COMM_STEP_RESPONSE_PARAM_START: {
+    if (payload_len != 9U) return COMM_STATUS_BAD_LENGTH;
+    StepResponseConfig config = {
+      .target_rpm = read_u16_le(&payload[0]),
+      .delta_e4 = (int16_t)read_u16_le(&payload[2]),
+      .settle_ms = read_u16_le(&payload[4]),
+      .sample_div = payload[6],
+      .pre_samples = payload[7],
+      .options = payload[8],
+    };
+    switch (step_response_start(&config)) {
+    case STEP_RESPONSE_START_OK:
+      return COMM_STATUS_OK;
+    case STEP_RESPONSE_START_UNDERLIMIT:
+      return COMM_STATUS_UNDERLIMIT;
+    case STEP_RESPONSE_START_OVERLIMIT:
+      return COMM_STATUS_OVERLIMIT;
+    case STEP_RESPONSE_START_INVALID_STATE:
+      return COMM_STATUS_INVALID_STATE;
+    default:
+      return COMM_STATUS_UNKNOWN_PARAM;
+    }
+  }
+
+  case COMM_STEP_RESPONSE_PARAM_ABORT:
+    if (payload_len != 0U) return COMM_STATUS_BAD_LENGTH;
+    step_response_abort(STEP_RESPONSE_ABORT_USER);
+    return COMM_STATUS_OK;
+
+  case COMM_STEP_RESPONSE_PARAM_GET_STATUS: {
+    if (payload_len != 0U) return COMM_STATUS_BAD_LENGTH;
+    StepResponseStatus status;
+    step_response_get_status(&status);
+    payload_out[0] = status.state;
+    payload_out[1] = status.abort_reason;
+    write_u16_le(&payload_out[2], status.sample_count);
+    write_u16_le(&payload_out[4], STEP_RESPONSE_CAPACITY);
+    write_u16_le(&payload_out[6], status.config.target_rpm);
+    write_u16_le(&payload_out[8], (uint16_t)status.config.delta_e4);
+    write_u16_le(&payload_out[10], status.config.settle_ms);
+    payload_out[12] = status.config.sample_div;
+    payload_out[13] = status.config.pre_samples;
+    payload_out[14] = status.config.options;
+    write_u16_le(&payload_out[15], status.u0_e4);
+    write_u16_le(&payload_out[17], status.u1_e4);
+    write_u16_le(&payload_out[19], status.bus_mv_before);
+    write_u16_le(&payload_out[21], status.bus_mv_after);
+    write_u16_le(&payload_out[23], (uint16_t)status.bus_ma_x10_before);
+    write_u16_le(&payload_out[25], (uint16_t)status.bus_ma_x10_after);
+    write_u32_le(&payload_out[27], status.elapsed_ms);
+    *payload_out_len = 31U;
+    return COMM_STATUS_OK;
+  }
+
+  case COMM_STEP_RESPONSE_PARAM_GET_SAMPLES: {
+    if (payload_len != 2U) return COMM_STATUS_BAD_LENGTH;
+    uint16_t first = read_u16_le(payload);
+    uint8_t count = 0U;
+    uint16_t rpm;
+    while (count < COMM_STEP_RESPONSE_SAMPLES_PER_FRAME &&
+           step_response_get_sample((uint16_t)(first + count), &rpm)) {
+      write_u16_le(&payload_out[3U + count * 2U], rpm);
+      count++;
+    }
+    write_u16_le(&payload_out[0], first);
+    payload_out[2] = count;
+    *payload_out_len = (uint16_t)(3U + count * 2U);
+    return COMM_STATUS_OK;
+  }
+
+  default:
+    return COMM_STATUS_UNKNOWN_PARAM;
+  }
+}
+
 static uint8_t
 execute_request(const uint8_t request[COMM_FRAME_SIZE],
                 uint16_t payload_len,
@@ -670,6 +761,10 @@ execute_request(const uint8_t request[COMM_FRAME_SIZE],
   *payload_out_len = 0;
 
   if (load_sweep_is_active() && !load_sweep_allows_opcode(opcode)) {
+    return COMM_STATUS_INVALID_STATE;
+  }
+
+  if (step_response_is_active() && !step_response_allows_opcode(opcode)) {
     return COMM_STATUS_INVALID_STATE;
   }
 
@@ -745,6 +840,7 @@ execute_request(const uint8_t request[COMM_FRAME_SIZE],
     if (payload_len != 0U) return COMM_STATUS_BAD_LENGTH;
     if (!stop_state_allows_command()) return COMM_STATUS_INVALID_STATE;
     load_sweep_abort(LOAD_SWEEP_ABORT_STOPPED);
+    step_response_abort(STEP_RESPONSE_ABORT_STOPPED);
     stop_manual_outputs();
     stop_motor(0);
     app_state = IDLE;
@@ -753,6 +849,7 @@ execute_request(const uint8_t request[COMM_FRAME_SIZE],
   case COMM_OPCODE_ESTOP:
     if (payload_len != 0U) return COMM_STATUS_BAD_LENGTH;
     load_sweep_abort(LOAD_SWEEP_ABORT_STOPPED);
+    step_response_abort(STEP_RESPONSE_ABORT_STOPPED);
     stop_manual_outputs();
     stop_motor(1);
     app_state = IDLE;
@@ -917,6 +1014,9 @@ execute_request(const uint8_t request[COMM_FRAME_SIZE],
 
   case COMM_OPCODE_LOAD_SWEEP:
     return handle_load_sweep(param, payload, payload_len, payload_out, payload_out_len);
+
+  case COMM_OPCODE_STEP_RESPONSE:
+    return handle_step_response(param, payload, payload_len, payload_out, payload_out_len);
 
   default:
     return COMM_STATUS_UNKNOWN_OPCODE;

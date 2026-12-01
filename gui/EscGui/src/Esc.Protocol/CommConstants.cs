@@ -32,6 +32,15 @@ public static class CommConstants
     public const int LoadSweepMaxSettleMs = 30000;
     public const int LoadSweepMinStepRpm = 10;
     public const int LoadSweepMaxRampRpmPerSecond = 5000;
+    public const int StepResponseSamplesPerFrame = 24;
+    public const int StepResponseCapacity = 256;
+    public const double StepResponseMinDeltaPercent = 0.5;
+    public const double StepResponseMaxDeltaPercent = 20.0;
+    public const int StepResponseMaxSampleDiv = 50;
+    public const int StepResponseMaxPreSamples = 64;
+    public const int StepResponseMaxSettleMs = 30000;
+    /// <summary>Firmware control-loop period; one STEP_RESPONSE sample every SampleDiv ticks.</summary>
+    public const double ControlPeriodMs = 2.0;
 }
 
 public enum CommFrameType : byte
@@ -61,6 +70,7 @@ public enum CommOpcode : byte
     StepTest = 0x51,
     ZcDiag = 0x52,
     LoadSweep = 0x60,
+    StepResponse = 0x61,
 }
 
 public enum CommStatus : byte
@@ -167,6 +177,41 @@ public enum TelemetryQuality : byte
 {
     None = 0,
     Valid = 1 << 0,
+}
+
+public enum StepResponseCommand : byte
+{
+    Start = 0,
+    Abort = 1,
+    GetStatus = 2,
+    GetSamples = 3,
+}
+
+public enum StepResponseState : byte
+{
+    Idle = 0,
+    Starting = 1,
+    Moving = 2,
+    Settling = 3,
+    Capturing = 4,
+    Done = 5,
+    Aborted = 6,
+}
+
+public enum StepResponseAbortReason : byte
+{
+    None = 0,
+    User = 1,
+    MotorLost = 2,
+    StartupTimeout = 3,
+    Stopped = 4,
+}
+
+[Flags]
+public enum StepResponseOptions : byte
+{
+    None = 0,
+    StopAtEnd = 1 << 0,
 }
 
 public enum LoadSweepCommand : byte

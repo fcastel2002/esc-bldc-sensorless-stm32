@@ -477,6 +477,75 @@ public static class EscProtocol
         return new LoadSweepPointBatch(first, points);
     }
 
+    public static byte[] StepResponseStartPayload(StepResponseRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var payload = new byte[9];
+        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(0, 2), request.TargetRpm);
+        BinaryPrimitives.WriteInt16LittleEndian(payload.AsSpan(2, 2), request.DeltaE4);
+        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(4, 2), request.SettleMs);
+        payload[6] = request.SampleDiv;
+        payload[7] = request.PreSamples;
+        payload[8] = (byte)request.Options;
+        return payload;
+    }
+
+    public static StepResponseStatus DecodeStepResponseStatus(EscFrame frame)
+    {
+        EnsureOkResponse(frame, CommOpcode.StepResponse);
+        if (frame.Payload.Length != 31)
+        {
+            throw new EscProtocolException(
+                $"STEP_RESPONSE status payload must be exactly 31 bytes, received {frame.Payload.Length}.");
+        }
+
+        ReadOnlySpan<byte> p = frame.Payload;
+        return new StepResponseStatus(
+            (StepResponseState)p[0],
+            (StepResponseAbortReason)p[1],
+            BinaryPrimitives.ReadUInt16LittleEndian(p.Slice(2, 2)),
+            BinaryPrimitives.ReadUInt16LittleEndian(p.Slice(4, 2)),
+            BinaryPrimitives.ReadUInt16LittleEndian(p.Slice(6, 2)),
+            BinaryPrimitives.ReadInt16LittleEndian(p.Slice(8, 2)),
+            BinaryPrimitives.ReadUInt16LittleEndian(p.Slice(10, 2)),
+            p[12],
+            p[13],
+            (StepResponseOptions)p[14],
+            BinaryPrimitives.ReadUInt16LittleEndian(p.Slice(15, 2)),
+            BinaryPrimitives.ReadUInt16LittleEndian(p.Slice(17, 2)),
+            BinaryPrimitives.ReadUInt16LittleEndian(p.Slice(19, 2)),
+            BinaryPrimitives.ReadUInt16LittleEndian(p.Slice(21, 2)),
+            BinaryPrimitives.ReadInt16LittleEndian(p.Slice(23, 2)),
+            BinaryPrimitives.ReadInt16LittleEndian(p.Slice(25, 2)),
+            BinaryPrimitives.ReadUInt32LittleEndian(p.Slice(27, 4)));
+    }
+
+    public static StepResponseSampleBatch DecodeStepResponseSamples(EscFrame frame)
+    {
+        EnsureOkResponse(frame, CommOpcode.StepResponse);
+        ReadOnlySpan<byte> p = frame.Payload;
+        if (p.Length < 3)
+        {
+            throw new EscProtocolException("STEP_RESPONSE samples payload is shorter than 3 bytes.");
+        }
+
+        ushort first = BinaryPrimitives.ReadUInt16LittleEndian(p[..2]);
+        int count = p[2];
+        if (count > CommConstants.StepResponseSamplesPerFrame || p.Length != 3 + 2 * count)
+        {
+            throw new EscProtocolException(
+                $"STEP_RESPONSE samples payload has {p.Length} bytes for {count} samples.");
+        }
+
+        var rpm = new ushort[count];
+        for (int i = 0; i < count; i++)
+        {
+            rpm[i] = BinaryPrimitives.ReadUInt16LittleEndian(p.Slice(3 + 2 * i, 2));
+        }
+
+        return new StepResponseSampleBatch(first, rpm);
+    }
+
     public static TelemetrySample DecodeTelemetry(EscFrame frame, DateTimeOffset hostTimestamp)
     {
         if (frame.Type != CommFrameType.Event || frame.Opcode != CommOpcode.TelemetryEvent)

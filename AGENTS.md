@@ -68,6 +68,7 @@
 - The firmware reports only measured quantities (rpm, duty, INA219 bus V/I and their dispersion). Model-based estimates live in the GUI: the load current is `(I_bus - I_bus,tare) / d` at equal speed, so the bridge's own consumption cancels (an absolute `I_bus/d` with an idle-measured offset was tried and proved biased on hardware).
 - `SPEED_RAMP` (param `0x14`, persisted in `ESCparams` V6) slew-limits the PI reference in the 2 ms ISR; `0` keeps the historical step behavior. `GET_STATUS` bytes `26..30` report the reference, duty (1/10000) and the sweep-active flag.
 - `LOAD_SWEEP` (`0x60`, `load_sweep.c`) runs staircase/ramp load-curve sweeps from the main loop into a 128-point RAM table. While active it blocks every opcode except `PING`, `GET_STATUS`, `STOP`, `ESTOP`, `GET_CONFIG`, `LOG_*` and `LOAD_SWEEP`; `STOP`/`ESTOP` abort it.
+- `STEP_RESPONSE` (`0x61`, `step_response.c`) brings the motor to an operating point in closed loop, then bypasses the RPM PI from the 2 ms ISR (`pi_control` calls `step_response_isr_tick` first), holds `u0`, steps to `u1` and records 256 RPM samples; afterwards `motor_control_prepare_closed_loop()` resumes the PI bumplessly. While active it blocks the same opcodes as `LOAD_SWEEP` (so `PWM_FREQ` cannot rescale `TIM1` under the held compare); `STOP`/`ESTOP` abort it. The fit (K, tau, dead time), the inertia `J = tau*kt*Vbus/(R*K)` and PI suggestions live in the GUI (`StepResponseAnalysis`, `/escalon`).
 - INA219 DC-bus monitor (`power_monitor.c`) uses a software I2C master on `PB6/PB7` as open-drain GPIOs, not the I2C1 peripheral (verified on hardware: hardware I2C in AF mode conflicts with remapped `USART1`). Never clear `USART1_REMAP`: `USART1` would fall back to the TIM1 phase PWM pins `PA8/PA9/PA10` and break the power stage / ZC auto-detect. It runs only in USB transport mode; `GET_STATUS` bytes `10..25` and log params `0x06/0x07` carry voltage/current/diagnostics. `PB6` is also `TIM4_CH1`: start TIM4 with `motor_control_timer_start()`, never `HAL_TIM_OC_Start_IT(&htim4, ...)`.
 - CubeMX-generated files may contain `USER CODE BEGIN/END` regions; avoid editing generated sections outside those regions unless the task explicitly requires it.
 - C formatting/lint config exists at repo root as `.clang-format` and `.clang-tidy`.
@@ -77,11 +78,11 @@
 - Only `EscBridgeService` owns HID access. UI, HTTP endpoints, WebSocket and the background worker must all go through the bridge, never directly through `HidSharpEscTransport`. The HIL/PIL UDP bridge, validation runs and Simulink control mode were removed in spec 002.
 - HID I/O in the bridge is serialized by `_ioLock`; state/snapshot updates use `_stateGate`.
 - If a bridge change affects observable UI state, update `Snapshot` and call `Notify()` so Blazor subscribers receive `SnapshotChanged`.
-- `EscBridgeWorker` scans devices and refreshes status on a 500 ms loop, pumps telemetry frames every 10 ms, and every 350 ms renews manual outputs and follows an active load sweep (`PollLoadSweepAsync` copies new points from the MCU table).
+- `EscBridgeWorker` scans devices and refreshes status on a 500 ms loop, pumps telemetry frames every 10 ms, and every 350 ms renews manual outputs, follows an active load sweep (`PollLoadSweepAsync` copies new points from the MCU table) and an active step test (`PollStepResponseAsync` downloads the samples once the capture ends).
 - `TelemetryStore` keeps up to 2000 samples per variable. The speed chart is manual SVG in `SpeedChart.razor`; `ScottPlot.Blazor` is referenced but not used by the current chart.
 - `wwwroot/controls.json` is loaded once and cached by `ModularControlProvider`; restart the GUI after editing it.
 - Modular controls currently recognize `set_speed_rpm`, `set_config`, `reset_config`, `log_speed_start`, and `log_speed_stop`. Config changes from controls still need explicit `SaveConfigAsync` to persist.
-- Control modes matter: `GuiControl` permits GUI control/config; `MonitorOnly` blocks control paths except ESTOP and load-sweep ABORT.
+- Control modes matter: `GuiControl` permits GUI control/config; `MonitorOnly` blocks control paths except ESTOP and the load-sweep / step-response ABORT.
 - `EmergencyStopAsync()` is intentionally allowed regardless of control mode.
 
 ## Protocol Change Checklist
@@ -101,8 +102,9 @@
 ## Fast File Map
 
 - Firmware state machine: `firmware/Core/Src/state_machine.c`, `state_machine.h`.
-- Motor control, stall/PI logic and setpoint slew limiter: `motor_control.c`; load-curve sweep: `load_sweep.c`; speed measurement: `speed_sensor.c`; commutation: `bldc_driver.c`; HAL callbacks: `isr_callbacks.c`.
+- Motor control, stall/PI logic and setpoint slew limiter: `motor_control.c`; load-curve sweep: `load_sweep.c`; open-loop step test: `step_response.c`; speed measurement: `speed_sensor.c`; commutation: `bldc_driver.c`; HAL callbacks: `isr_callbacks.c`.
 - Firmware config and flash persistence: `hard_config.c/.h`, `flash_config.c/.h`.
 - GUI startup/DI/endpoints: `gui/EscGui/src/Esc.Web/Program.cs`, `gui/EscGui/src/Esc.Bridge/EscBridgeServiceCollectionExtensions.cs`, `BridgeEndpointMapper.cs`.
 - Main UI page: `gui/EscGui/src/Esc.Web/Components/Pages/Home.razor`; load curves page: `Components/Pages/LoadCurves.razor`.
 - Load sweep models and helpers: `gui/EscGui/src/Esc.Protocol/LoadSweepModels.cs`, `gui/EscGui/src/Esc.Bridge/LoadCurveAnalysis.cs`, `LoadSweepCsvWriter.cs`.
+- Step response: `gui/EscGui/src/Esc.Protocol/StepResponseModels.cs`, `gui/EscGui/src/Esc.Bridge/StepResponseAnalysis.cs`, page `Components/Pages/StepResponse.razor` (`/escalon`).

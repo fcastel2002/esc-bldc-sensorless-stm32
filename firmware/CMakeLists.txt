@@ -64,6 +64,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Core/Src/zc_diag.c
     Core/Src/zc_sampler.c
     Core/Src/load_sweep.c
+    Core/Src/step_response.c
     Core/Src/utilities.c
     Core/Src/usb_device.c
     Core/Src/usbd_conf.c

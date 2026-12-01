@@ -70,6 +70,7 @@ Responses echo `seq`, `opcode`, and `param`, set `type=0x81`, and place the resu
 | `0x51` | `STEP_TEST` | `0=APPLY`, `1=KEEPALIVE` | `uint8 step`, `uint16 duty_permille` | same 3-byte shape |
 | `0x52` | `ZC_DIAG` | `0=START`, `1=STOP`, `2=GET_REPORT`, `3=AUTO_DETECT` | empty (or optional `uint16 duty_permille` for `AUTO_DETECT`) | 32-byte freewheel report, empty (`STOP`), or 16-byte auto-detect matrix |
 | `0x60` | `LOAD_SWEEP` | `0=START`, `1=ABORT`, `2=GET_STATUS`, `3=GET_POINTS` | see [Load sweep](#load-sweep-load_sweep-0x60) | see [Load sweep](#load-sweep-load_sweep-0x60) |
+| `0x61` | `STEP_RESPONSE` | `0=START`, `1=ABORT`, `2=GET_STATUS`, `3=GET_SAMPLES` | see [Step response](#step-response-step_response-0x61) | see [Step response](#step-response-step_response-0x61) |
 
 Retired opcodes: `0x14 SET_CONTROL_MODE`, `0x24 GET_VALIDATION_REFERENCE` and
 `0x40..0x44` (HIL/PIL) were removed by spec 002 and now return
@@ -407,6 +408,82 @@ Request payload `uint16 first_index`. Response: `uint16 first_index`,
 | 12..13 | `uint16` | standard deviation of the bus current, 0.1 mA |
 | 14 | `uint8` | standard deviation of the speed, RPM (saturates at 255) |
 | 15 | `uint8` | flags: bit 0 no INA219 sample, bit 1 fewer than half the expected INA219 samples, bit 2 duty reached the PI ceiling |
+
+## Step response (`STEP_RESPONSE`, 0x61)
+
+Open-loop duty step to identify the duty -> speed plant (static gain `K`, time
+constant `tau`, dead time) for PI tuning and inertia estimation. The motor is
+brought to an operating point in closed loop; then the RPM PI is bypassed, the
+duty is held at its settled value `u0` for `pre_samples` samples and stepped to
+`u1 = u0 + delta`. Six-step BEMF commutation, stall detection and the automatic
+restart logic keep running. When the 256-sample table is full the PI resumes
+bumplessly from the held duty (integral seeded from the current duty, reference
+resynchronised). Samples are not persisted and are cleared by the next `START`.
+
+### `START` (param `0`), 9-byte payload
+
+| Offset | Type | Meaning |
+| --- | --- | --- |
+| 0..1 | `uint16` | operating point, RPM (inside `MIN_SPEED..MAX_SPEED`) |
+| 2..3 | `int16` | duty step `delta` in 1/10000 (`50 <= |delta| <= 2000`, i.e. 0.5..20 %) |
+| 4..5 | `uint16` | settle time at the operating point in ms (`0..30000`) |
+| 6 | `uint8` | sample divider `1..50`: one sample every `2 ms * divider` |
+| 7 | `uint8` | samples held at `u0` before the step (`0..64`) |
+| 8 | `uint8` | options: bit 0 stop the motor when the capture completes normally |
+
+Out-of-range values return `UNDERLIMIT`/`OVERLIMIT`. Accepted only in `IDLE`
+(runs the normal SPWM startup to the operating point, 15 s timeout) or
+`CLOSEDLOOP`, with no step test or load sweep active, otherwise `INVALID_STATE`.
+`u1` is clamped to `5 %..100 %` duty.
+
+Sequence: set the target, wait until the slew-limited reference reaches it,
+wait `settle_ms`, latch `u0` (the PI output at that instant), then the 2 ms
+control ISR applies `u0`, records sample `k` after `(k + 1)` sample periods and
+switches to `u1` right after sample `pre_samples - 1`. Sample `k` is therefore
+taken `(k + 1 - pre_samples) * period` after the step. The new compare value
+reaches `TIM1` at the next commutation.
+
+While active only `PING`, `GET_STATUS`, `STOP`, `ESTOP`, `GET_CONFIG`, `LOG_*`
+and `STEP_RESPONSE` are accepted (a `PWM_FREQ` change would rescale `TIM1` under
+the held compare value). The test aborts if the motor leaves `CLOSEDLOOP` or the
+state machine performs an automatic restart (`MOTOR_LOST`, motor stopped), on
+`ABORT` (`USER`, the PI resumes from the held duty) and on `STOP`/`ESTOP`
+(`STOPPED`).
+
+### `ABORT` (param `1`)
+
+Empty payload. No-op when no test is active.
+
+### `GET_STATUS` (param `2`), 31-byte response
+
+| Offset | Type | Meaning |
+| --- | --- | --- |
+| 0 | `uint8` | state: `0` idle, `1` starting, `2` moving, `3` settling, `4` capturing, `5` done, `6` aborted |
+| 1 | `uint8` | abort reason: `0` none, `1` user, `2` motor lost, `3` startup timeout, `4` STOP/ESTOP |
+| 2..3 | `uint16` | samples recorded |
+| 4..5 | `uint16` | table capacity (`256`) |
+| 6..7 | `uint16` | operating point of the last test, RPM |
+| 8..9 | `int16` | duty step of the last test, 1/10000 |
+| 10..11 | `uint16` | settle time, ms |
+| 12 | `uint8` | sample divider |
+| 13 | `uint8` | samples before the step |
+| 14 | `uint8` | options |
+| 15..16 | `uint16` | `u0`, duty held before the step, 1/10000 |
+| 17..18 | `uint16` | `u1`, duty held after the step, 1/10000 |
+| 19..20 | `uint16` | mean INA219 bus voltage before the step, mV (`0` without INA219 samples) |
+| 21..22 | `uint16` | mean INA219 bus voltage over the last quarter of the capture, mV |
+| 23..24 | `int16` | mean bus current before the step, 0.1 mA |
+| 25..26 | `int16` | mean bus current over the last quarter of the capture, 0.1 mA |
+| 27..30 | `uint32` | elapsed ms since `START` (frozen when finished) |
+
+"Before the step" averages the INA219 readings taken while holding `u0`; with
+`pre_samples = 0` it uses the last readings of the settle phase.
+
+### `GET_SAMPLES` (param `3`)
+
+Request payload `uint16 first_index`. Response: `uint16 first_index`,
+`uint8 count` (`0..24`), then `count` measured speeds as `uint16` RPM. Returns
+`count = 0` while the test is active.
 
 ## ASCII command equivalence
 

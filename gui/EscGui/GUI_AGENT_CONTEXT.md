@@ -107,6 +107,7 @@ Consecuencia: si un cambio afecta estado observable, casi seguro debe terminar a
   - lazo abierto sinusoidal trifasico (movido desde el Dashboard).
 - `Startup.razor` muestra los cinco parametros fisicos de la rampa de arranque y separa Aplicar en RAM de Guardar en flash.
 - `LoadCurves.razor` configura `LOAD_SWEEP` (escalera o rampa), superpone varias curvas (la actual, guardadas e importadas de CSV), grafica I bus, duty, potencia, dispersion de velocidad o corriente de carga contra una tara, y exporta CSV.
+- `StepResponse.razor` (`/escalon`) configura `STEP_RESPONSE` (punto de operacion, escalon de duty, asentamiento, divisor de muestreo, muestras previas), grafica la velocidad medida con el ajuste de primer orden mas tiempo muerto y calcula K, tau, J (con kt, ke y R ingresados) y KP/KI sugeridos por cancelacion de polo. Exporta CSV.
 
 ## 7. Worker de fondo
 
@@ -178,6 +179,11 @@ Suposiciones actuales del chart:
 - `StartLoadSweepAsync()` borra los puntos del host; `SaveCurrentLoadCurve()` e `ImportLoadCurveCsv()` agregan curvas guardadas y `SetLoadCurveTare()` elige la tara (nada de esto viaja al MCU).
 - `LoadCurveAnalysis.Subtract()` y `LoadCurrentVsTare()` interpolan la tara linealmente y nunca extrapolan fuera de su rango de rpm. La corriente de carga es `(I_bus − I_bus,tara)/d`.
 - `LoadSweepCsvWriter` genera el CSV con una linea `#` de metadatos; `LoadSweepCsvReader` lo relee (tambien el formato viejo con `load_ma`).
+
+## 11b. Respuesta al escalon
+
+- El firmware (`STEP_RESPONSE`) guarda 256 velocidades en RAM; `GET_SAMPLES` las entrega solo cuando la captura termino (24 por trama). `PollStepResponseAsync()` sigue el ensayo y las descarga una vez.
+- `StepResponseAnalysis` es puro: `BuildSamples()` ubica el escalon (`t_k = (k + 1 - pre) * periodo`), `Fit()` hace minimos cuadrados separables (offset y amplitud lineales, tau por grilla logaritmica + seccion aurea, tiempo muerto por grilla), `EstimateMechanics()` usa `J = tau*kt*Vbus/(R*K)` y `SuggestPi()` da `Kp = tau/(K*tcl)`, `Ki = 1/(K*tcl)` en unidades del firmware (ARR canonico 2000).
 
 ## 12. Superficie HTTP/WebSocket
 

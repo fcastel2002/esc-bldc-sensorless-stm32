@@ -186,6 +186,12 @@ loop principal: mueve el objetivo en escalera o rampa, promedia rpm, duty y V/I 
 INA219 por ventana y guarda hasta 128 puntos en RAM para que la GUI los lea. El
 firmware solo guarda magnitudes medidas; la comparacion contra una tara la hace la GUI.
 
+El ensayo de respuesta al escalon (`step_response.c`, opcode `STEP_RESPONSE`) lleva el
+motor a un punto de operacion en lazo cerrado y, desde el ISR de 2 ms, saltea el PI:
+mantiene el duty asentado `u0`, aplica `u1 = u0 + delta` y registra 256 muestras de
+velocidad. Al terminar, `motor_control_prepare_closed_loop()` devuelve el control al PI
+sin salto. La GUI ajusta K, tau y tiempo muerto y estima J y ganancias PI.
+
 El motor se monitorea con [`check_motor_status()`](../firmware/Core/Src/motor_control.c#L217). Si en `RUNNING` o `CLOSEDLOOP` no llegan cruces por cero por mas de `TIMEOUT_MOTOR_STALL_MS`, se marca `motor_stalled`; la maquina de estados responde reintentando [`foc_startup()`](../firmware/Core/Src/startup.c#L94).
 
 ## 9. Mapa rapido de archivos

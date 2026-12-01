@@ -95,6 +95,15 @@ public static class BridgeEndpointMapper
         group.MapGet("/load-sweep/csv", (EscBridgeService bridge) =>
             Results.Text(bridge.LoadSweepCsv(), "text/csv"));
 
+        group.MapGet("/step-response", async (EscBridgeService bridge, CancellationToken cancellationToken) =>
+            await bridge.RefreshStepResponseAsync(cancellationToken));
+        group.MapPost("/step-response/start", async (StepResponseRequest request, EscBridgeService bridge, CancellationToken cancellationToken) =>
+            await bridge.StartStepResponseAsync(request, cancellationToken));
+        group.MapPost("/step-response/abort", async (EscBridgeService bridge, CancellationToken cancellationToken) =>
+            await bridge.AbortStepResponseAsync(cancellationToken));
+        group.MapGet("/step-response/csv", (EscBridgeService bridge) =>
+            Results.Text(bridge.StepResponseCsv(), "text/csv"));
+
         endpoints.Map("/ws/bridge", HandleWebSocketAsync);
         return endpoints;
     }

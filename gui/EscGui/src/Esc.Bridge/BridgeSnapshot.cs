@@ -23,6 +23,7 @@ public sealed record BridgeSnapshot(
     FreewheelStatus Freewheel,
     LoadSweepSnapshot LoadSweep)
 {
+    public StepResponseSnapshot StepResponse { get; init; } = StepResponseSnapshot.Empty;
     public bool BusVoltageLoggingEnabled { get; init; }
     public bool BusCurrentLoggingEnabled { get; init; }
     public bool DutyLoggingEnabled { get; init; }
@@ -69,6 +70,17 @@ public sealed record FreewheelStatus(
     ZcChannelMap? ActiveMap,
     ZcAutoDetectResult? LastAutoDetect,
     DateTimeOffset? LastUpdatedAt);
+
+/// <summary>Last STEP_RESPONSE status plus the speed samples copied once the capture finished.</summary>
+public sealed record StepResponseSnapshot(
+    StepResponseStatus? Status,
+    IReadOnlyList<ushort> Samples,
+    DateTimeOffset? LastUpdatedAt,
+    string? LastError)
+{
+    public static StepResponseSnapshot Empty { get; } = new(null, Array.Empty<ushort>(), null, null);
+    public bool Active => Status?.IsActive == true;
+}
 
 /// <summary>Last firmware sweep status plus the points already copied from the MCU table.</summary>
 public sealed record LoadSweepSnapshot(

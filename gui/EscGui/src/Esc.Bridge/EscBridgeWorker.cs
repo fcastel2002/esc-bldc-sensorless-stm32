@@ -88,6 +88,7 @@ public sealed class EscBridgeWorker : BackgroundService
                 await _bridge.MaintainStepTestAsync(stoppingToken).ConfigureAwait(false);
                 await _bridge.PollFreewheelAsync(stoppingToken).ConfigureAwait(false);
                 await _bridge.PollLoadSweepAsync(stoppingToken).ConfigureAwait(false);
+                await _bridge.PollStepResponseAsync(stoppingToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
