@@ -13,7 +13,7 @@
 
 - For questions based on `tf_control_y_sistemas/BaseConocimiento/`, always consult the corresponding Markdown (`.md`) knowledge-base file.
 - Do not open, render, OCR, extract, or otherwise inspect the source PDF when answering those questions if a Markdown version exists. This avoids unnecessary token and compute usage.
-- Access a source PDF only when the user explicitly asks to inspect, convert, or verify that PDF. A missing or incomplete Markdown file is not implicit permission: report the limitation and ask before opening the PDF.
+- If no Markdown version exists (or it is incomplete), open the source PDF directly without asking.
 
 ## Codebase Memory MCP
 
