@@ -92,9 +92,12 @@ Consecuencia: si un cambio afecta estado observable, casi seguro debe terminar a
 
 - `App.razor` monta `Routes` y `ReconnectModal`.
 - `Routes.razor` usa `MainLayout` y enruta a paginas Razor.
-- Las paginas operativas principales son `Components/Pages/Home.razor` (Dashboard), `Debug.razor`, `Startup.razor` y `LoadCurves.razor` (`/curvas`). El monitor PIL y la API `/api/validation/*` se eliminaron en la spec 002.
-- `MainLayout.razor` es comun a todas las paginas y concentra conexion HID, selector de modo, `ESTOP` global y la tarjeta `CONFIG MCU`.
-- El tema es oscuro y sus tokens viven en `wwwroot/industrial.css` (`--bg`, `--surface*`, `--accent`, `--plot-*`, mas alias legacy `--line`, `--cyan`, ... usados por los graficos).
+- Las paginas operativas principales son `Components/Pages/Home.razor` (Dashboard), `Startup.razor` (`/startup`), `LoadCurves.razor` (`/curvas`), `StepResponse.razor` (`/escalon`) y `Debug.razor` (`/debug`, "Potencia y ZC"). El monitor PIL y la API `/api/validation/*` se eliminaron en la spec 002.
+- `MainLayout.razor` es comun a todas las paginas: barra lateral de navegacion con la tarjeta `CONFIG MCU`, cabecera con conexion HID, selector de modo, cambio de tema y `ESTOP` global, y barra de estado inferior (enlace, estado del MCU, velocidad, bus, modo y ultimo mensaje).
+- Estilos: el sistema visual es global en `wwwroot/industrial.css` (tokens `--bg`, `--surface*`, `--accent`, `--plot-*`, paleta de series `--chart-1..8`; clases `.page`, `.panel`, `.fields`, `.readouts`, `.data-table`, `.plot`). Solo `SpeedChart`, `Debug` y el layout conservan CSS aislado (`.razor.css`); no duplicar estilos compartidos en CSS aislado porque no alcanza a otras paginas.
+- Tema claro por defecto y oscuro con `html[data-theme="dark"]`; la eleccion se guarda en `localStorage` (`esc.theme`) y se aplica con un script en `App.razor` antes del primer render.
+- `Services/UiStateStore` (singleton) guarda los valores editables de las paginas (plan del barrido, parametros del escalon, kt/ke/R, ventana del osciloscopio, borradores de Debug) en `%LOCALAPPDATA%\EscGui\ui-state.json` (configurable con `GuiState:Path`). Las paginas enlazan `@bind="S.X" @bind:after="Store.Save"`; nada de esto viaja al MCU.
+- `Components/Plot/XYPlot.razor` es la figura XY comun (escalon, curvas de carga, perfil de arranque): SVG dibujado al ancho real del contenedor (`js/plot.js` con `ResizeObserver`), ticks redondos, leyenda, reglas de referencia, tooltip al pasar el mouse y exportacion PNG/portapapeles.
 - `Home.razor`:
   - inyecta `EscBridgeService` y `ModularControlProvider`.
   - se suscribe a `Bridge.SnapshotChanged` y lee la config activa al detectar una conexion nueva.
@@ -105,7 +108,7 @@ Consecuencia: si un cambio afecta estado observable, casi seguro debe terminar a
 - `Debug.razor`:
   - paso de conmutacion fijo (`STEP_TEST`): selector de los 6 pasos six-step (UV..WV: primera fase PWM, segunda a GND, tercera flotante) con duty 0-30 %. El firmware reutiliza `commutate()` via `bldc_apply_step()`.
   - lazo abierto sinusoidal trifasico (movido desde el Dashboard).
-- `Startup.razor` muestra los cinco parametros fisicos de la rampa de arranque y separa Aplicar en RAM de Guardar en flash.
+- `Startup.razor` muestra los cinco parametros fisicos de la rampa de arranque en una tabla (valor activo en el MCU y nuevo valor), aplica en RAM solo los editados, guarda en flash toda la configuracion activa y grafica el perfil de amplitud y frecuencia.
 - `LoadCurves.razor` configura `LOAD_SWEEP` (escalera o rampa), superpone varias curvas (la actual, guardadas e importadas de CSV), grafica I bus, duty, potencia, dispersion de velocidad o corriente de carga contra una tara, y exporta CSV.
 - `StepResponse.razor` (`/escalon`) configura `STEP_RESPONSE` (punto de operacion, escalon de duty, asentamiento, divisor de muestreo, muestras previas), grafica la velocidad medida con el ajuste de primer orden mas tiempo muerto y calcula K, tau, J (con kt, ke y R ingresados) y KP/KI sugeridos por cancelacion de polo. Exporta CSV.
 
@@ -165,7 +168,7 @@ La persistencia en flash no viene del JSON. La UI muestra el boton guardar solo 
 - Los canales disponibles son velocidad, tension y corriente de bus (INA219) y duty (`DisplayValue` en %). No hay sensado de corriente por fase; el firmware solo reporta magnitudes medidas.
 - `BridgeSnapshot.StartupConfiguration`, `BridgeSnapshot.SineDrive` y `BridgeSnapshot.StepTest` exponen configuracion y readback de los modos manuales.
 - `Bridge.SpeedSamples` expone las muestras de `speed`; `Bridge.GetTelemetrySamples(LogParam)` el resto de los canales.
-- `SpeedChart.razor` dibuja SVG manual (velocidad) y reutiliza `js/speed-chart.js` para cursores y descarga de CSV. `LoadCurves.razor` dibuja su propio SVG (rpm en X).
+- `SpeedChart.razor` dibuja SVG manual (velocidad) y reutiliza `js/speed-chart.js` para cursores y descarga de CSV. `LoadCurves.razor`, `StepResponse.razor` y `Startup.razor` usan `XYPlot`.
 
 Suposiciones actuales del chart:
 

@@ -5,54 +5,48 @@
 @using System.Text
 @implements IAsyncDisposable
 @inject IJSRuntime JS
+@inject Esc.Web.Services.UiStateStore Store
 
 <div class="scope-shell">
-    <div class="scope-header">
-        <div class="scope-legend" aria-label="Leyenda de la grafica">
-            <span><i class="legend-line speed"></i>Velocidad</span>
-            <span><i class="legend-line reference"></i>Referencia</span>
-            <span><i class="legend-cursor cursor-a"></i>Cursor A</span>
-            <span><i class="legend-cursor cursor-b"></i>Cursor B</span>
-        </div>
-        <div class="scope-actions">
-            <button type="button" class="scope-toggle @(_follow ? "active" : null)" aria-pressed="@_follow" @onclick="ToggleFollow">
-                @(_follow ? "Siguiendo" : "Seguir")
-            </button>
-            <label>
-                Ventana
-                <select @bind="_windowSeconds" @bind:after="WindowChanged">
-                    <option value="10">10 s</option>
-                    <option value="30">30 s</option>
-                    <option value="60">60 s</option>
-                    <option value="0">Todo</option>
-                </select>
-            </label>
-            <label>
-                CSV
-                <select @bind="_exportMode">
-                    <option value="full">Buffer completo</option>
-                    <option value="selection" disabled="@(!HasInterval)">Intervalo A-B</option>
-                </select>
-            </label>
-            <button type="button" @onclick="ExportAsync" disabled="@(!CanExport)">Exportar</button>
-            <button type="button" class="scope-clear" @onclick="ClearAsync" disabled="@(Samples.Count == 0)">Limpiar grafica</button>
-        </div>
-    </div>
-
-    <div class="scope-reference-bar">
-        <div>
-            <span class="scope-kicker">Referencia de transitorio</span>
-            <strong>@ReferenceStatus</strong>
-        </div>
+    <div class="scope-toolbar">
+        <button type="button" class="sm scope-toggle @(_follow ? "active" : null)" aria-pressed="@_follow" @onclick="ToggleFollow" title="Seguir el final del buffer">
+            @(_follow ? "● Siguiendo" : "Seguir")
+        </button>
         <label>
-            Consigna
-            <input type="number" min="0" step="10" @bind="_referenceRpm" @bind:after="ReferenceChanged" />
-            <span>rpm</span>
+            Ventana
+            <select @bind="_windowSeconds" @bind:after="WindowChanged">
+                <option value="10">10 s</option>
+                <option value="30">30 s</option>
+                <option value="60">60 s</option>
+                <option value="0">Todo</option>
+            </select>
         </label>
-        <button type="button" @onclick="UseCurrentSetpoint" disabled="@(!SetpointRpm.HasValue)">Usar consigna actual</button>
+        <span class="scope-separator" aria-hidden="true"></span>
+        <label title="@ReferenceStatus">
+            Referencia
+            <span class="input-unit scope-reference-input"><input type="number" min="0" step="10" @bind="_referenceRpm" @bind:after="ReferenceChanged" /><span class="unit">rpm</span></span>
+        </label>
+        <button type="button" class="sm" @onclick="UseCurrentSetpoint" disabled="@(!SetpointRpm.HasValue)" title="Vincular la referencia a la consigna actual">Usar consigna</button>
+        <span class="scope-reference-state" title="@ReferenceStatus">@ReferenceStatus</span>
+        <label>
+            CSV
+            <select @bind="_exportMode">
+                <option value="full">Buffer completo</option>
+                <option value="selection" disabled="@(!HasInterval)">Intervalo A–B</option>
+            </select>
+        </label>
+        <button type="button" class="sm" @onclick="ExportAsync" disabled="@(!CanExport)">Exportar</button>
+        <button type="button" class="sm ghost scope-clear" @onclick="ClearAsync" disabled="@(Samples.Count == 0)">Limpiar</button>
     </div>
 
     <div class="scope-plot-frame">
+        <div class="scope-legend" aria-label="Leyenda de la grafica">
+            <span><i class="legend-line speed"></i>Velocidad medida</span>
+            <span><i class="legend-line reference"></i>Referencia</span>
+            <span><i class="legend-cursor cursor-a"></i>Cursor A</span>
+            <span><i class="legend-cursor cursor-b"></i>Cursor B</span>
+            <span class="scope-legend-hint">clic o arrastre para ubicar cursores · ← → para moverlos</span>
+        </div>
         <div class="scope-y-title">Velocidad [rpm]</div>
         <div class="scope-y-scale" aria-hidden="true">
             @foreach (AxisTick tick in _yTicks)
@@ -107,7 +101,7 @@
             {
                 <div class="scope-empty">
                     <strong>Sin muestras de velocidad</strong>
-                    <span>Inicie la adquisicion para construir la traza.</span>
+                    <span>Iniciá la adquisición para construir la traza.</span>
                 </div>
             }
             else
@@ -117,11 +111,11 @@
 
             @if (_cursorAIndex.HasValue && CursorPercent(_cursorAIndex.Value) is double cursorAPercent)
             {
-                <button type="button" class="scope-cursor-handle cursor-a" data-cursor="A" style="@PositionLeft(cursorAPercent)" tabindex="-1" aria-label="Cursor A"></button>
+                <button type="button" class="scope-cursor-handle cursor-a" data-cursor="A" style="@PositionLeft(cursorAPercent)" tabindex="-1" aria-label="Cursor A">A</button>
             }
             @if (_cursorBIndex.HasValue && CursorPercent(_cursorBIndex.Value) is double cursorBPercent)
             {
-                <button type="button" class="scope-cursor-handle cursor-b" data-cursor="B" style="@PositionLeft(cursorBPercent)" tabindex="-1" aria-label="Cursor B"></button>
+                <button type="button" class="scope-cursor-handle cursor-b" data-cursor="B" style="@PositionLeft(cursorBPercent)" tabindex="-1" aria-label="Cursor B">B</button>
             }
         </div>
         <div class="scope-x-scale" aria-hidden="true">
@@ -130,7 +124,7 @@
                 <span style="@PositionLeft(tick.PositionPercent)">@tick.Label</span>
             }
         </div>
-        <div class="scope-x-title">Tiempo desde inicio de buffer</div>
+        <div class="scope-x-title">Tiempo desde el inicio del buffer</div>
     </div>
 
     <div class="scope-measurements" aria-live="polite">
@@ -145,7 +139,7 @@
             <small>@CursorRpm(_cursorBIndex)</small>
         </button>
         <div class="scope-readout">
-            <span>dT / dRPM</span>
+            <span>Δt / Δn</span>
             <strong>@DeltaTimeLabel</strong>
             <small>@DeltaRpmLabel</small>
         </div>
@@ -214,6 +208,11 @@
     private string OvershootTitle => _measurement?.Direction == SpeedTransientDirection.Falling ? "Subimpulso" : "Sobreimpulso";
     private string OvershootLabel => _measurement is null ? "--" : $"{_measurement.OvershootRpm:0.##} rpm";
     private string OvershootPercentLabel => _measurement?.OvershootPercent is double percent ? $"{percent:0.##} % del escalon" : "N/D";
+
+    protected override void OnInitialized()
+    {
+        _windowSeconds = Store.State.Scope.WindowSeconds;
+    }
 
     protected override void OnParametersSet()
     {
@@ -346,6 +345,8 @@
 
     private void WindowChanged()
     {
+        Store.State.Scope.WindowSeconds = _windowSeconds;
+        Store.Save();
         _follow = true;
         _frozenEndSeconds = null;
         RebuildChart();

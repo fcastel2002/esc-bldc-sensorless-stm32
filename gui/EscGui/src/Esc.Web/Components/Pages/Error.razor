@@ -3,23 +3,25 @@
 
 <PageTitle>Error</PageTitle>
 
-<main class="dashboard error-page">
-    <section class="topbar">
-        <div>
-            <p class="eyebrow">APPLICATION ERROR</p>
-            <h1 class="text-danger">No se pudo procesar la solicitud</h1>
+<main class="page error-page">
+    <header class="page-header">
+        <div class="page-title">
+            <h1 class="text-bad">No se pudo procesar la solicitud</h1>
+            <p>Error de la aplicación.</p>
         </div>
-    </section>
+    </header>
 
     <section class="panel">
-        @if (ShowRequestId)
-        {
-            <p><strong>Request ID:</strong> <code>@RequestId</code></p>
-        }
+        <div class="panel-body">
+            @if (ShowRequestId)
+            {
+                <p><strong>Request ID:</strong> <code>@RequestId</code></p>
+            }
 
-        <p>Para diagnosticar el error localmente, habilita el entorno <strong>Development</strong> y reinicia la aplicacion.</p>
-        <p>No habilites <strong>Development</strong> en un despliegue: puede exponer informacion sensible de las excepciones.</p>
-        <a class="nav-link" href="/">Volver al dashboard</a>
+            <p>Para diagnosticar el error localmente, habilitá el entorno <strong>Development</strong> y reiniciá la aplicación.</p>
+            <p>No habilites <strong>Development</strong> en un despliegue: puede exponer información sensible de las excepciones.</p>
+            <a class="nav-link" href="/">Volver al dashboard</a>
+        </div>
     </section>
 </main>
 

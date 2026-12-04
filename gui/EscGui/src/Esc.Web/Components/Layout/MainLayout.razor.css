@@ -1,9 +1,9 @@
 #blazor-error-ui {
-    background: #3a161b;
-    border-top: 1px solid var(--red);
-    color: #ffe3e4;
+    background: var(--red-wash);
+    border-top: 2px solid var(--red);
+    color: var(--text-bright);
     bottom: 0;
-    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.18);
     box-sizing: border-box;
     display: none;
     left: 0;
@@ -46,6 +46,10 @@
 
 .led-notdetected {
     background: var(--text-faint);
+}
+
+.statusbar .status-led {
+    box-shadow: none;
 }
 
 @keyframes led-blink {

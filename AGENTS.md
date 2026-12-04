@@ -81,6 +81,7 @@
 - If a bridge change affects observable UI state, update `Snapshot` and call `Notify()` so Blazor subscribers receive `SnapshotChanged`.
 - `EscBridgeWorker` scans devices and refreshes status on a 500 ms loop, pumps telemetry frames every 10 ms, and every 350 ms renews manual outputs, follows an active load sweep (`PollLoadSweepAsync` copies new points from the MCU table) and an active step test (`PollStepResponseAsync` downloads the samples once the capture ends).
 - `TelemetryStore` keeps up to 2000 samples per variable. The speed chart is manual SVG in `SpeedChart.razor`; `ScottPlot.Blazor` is referenced but not used by the current chart.
+- Shared styles live only in `wwwroot/industrial.css` (light theme by default, `data-theme="dark"` stored in `localStorage` `esc.theme`); other XY figures use `Components/Plot/XYPlot.razor`. Editable page values persist through the `UiStateStore` singleton (`%LOCALAPPDATA%\EscGui\ui-state.json`, override `GuiState:Path`), never through the MCU.
 - `wwwroot/controls.json` is loaded once and cached by `ModularControlProvider`; restart the GUI after editing it.
 - Modular controls currently recognize `set_speed_rpm`, `set_config`, `reset_config`, `log_speed_start`, and `log_speed_stop`. Config changes from controls still need explicit `SaveConfigAsync` to persist.
 - Control modes matter: `GuiControl` permits GUI control/config; `MonitorOnly` blocks control paths except ESTOP and the load-sweep / step-response ABORT.

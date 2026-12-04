@@ -10,6 +10,23 @@
     <ResourcePreloader />
     <link rel="stylesheet" href="@Assets["industrial.css"]" />
     <link rel="stylesheet" href="@Assets["Esc.Web.styles.css"]" />
+    @* Theme is applied before the first paint; MainLayout toggles it through window.escTheme. *@
+    <script>
+        (function () {
+            var root = document.documentElement;
+            try {
+                var stored = localStorage.getItem("esc.theme");
+                if (stored === "dark" || stored === "light") root.setAttribute("data-theme", stored);
+            } catch (e) { }
+            window.escTheme = {
+                get: function () { return root.getAttribute("data-theme") || "light"; },
+                set: function (theme) {
+                    root.setAttribute("data-theme", theme);
+                    try { localStorage.setItem("esc.theme", theme); } catch (e) { }
+                }
+            };
+        })();
+    </script>
     <ImportMap />
 </head>
 

@@ -1,272 +1,273 @@
 @page "/debug"
 @implements IDisposable
 @inject EscBridgeService Bridge
+@inject UiStateStore Store
 @inject IJSRuntime JS
 
-<PageTitle>ESC · Debug</PageTitle>
+<PageTitle>ESC · Potencia y ZC</PageTitle>
 
-<main class="dashboard debug-page">
-    <section class="topbar">
-        <div>
-            <p class="eyebrow">Pruebas de potencia en lazo abierto</p>
-            <h1>Debug</h1>
+<main class="page debug-page">
+    <header class="page-header">
+        <div class="page-title">
+            <h1>Potencia y cruce por cero</h1>
+            <p>Pruebas de la etapa de potencia en lazo abierto y diagnóstico de los comparadores BEMF.</p>
         </div>
-        <p class="command-feedback" role="status" aria-live="polite">@_lastCommandResult</p>
-    </section>
-
-    <p class="safety-note">Sin limite de corriente ni temperatura en firmware. Ambas pruebas se detienen solas si el bridge deja de renovarlas (watchdog de 1,5 s), con STOP o con ESTOP.</p>
-
-    <section class="panel step-panel">
-        <div class="panel-title">
-            <div class="panel-heading">
-                <h2>Paso de conmutacion fijo</h2>
-                <span>Mismo patron que la conmutacion six-step: primera fase en PWM, segunda a GND, tercera flotante</span>
-            </div>
-            <span class="badge @(Snapshot.StepTest.Active ? "active" : null)">@(Snapshot.StepTest.Active ? $"ACTIVO · {AppliedStepText}" : "DETENIDO")</span>
+        <div class="page-header-aside">
+            <span class="page-message" role="status" aria-live="polite" title="@_lastCommandResult">@_lastCommandResult</span>
         </div>
+    </header>
 
-        <div class="step-grid" role="radiogroup" aria-label="Paso de conmutacion">
-            @foreach (CommutationStep step in Enum.GetValues<CommutationStep>())
-            {
-                CommutationStep captured = step;
-                string name = step.ToString();
-                <button type="button" role="radio" class="step-option @(_draftStep == step ? "selected" : null) @(IsAppliedStep(step) ? "applied" : null)" aria-checked="@(_draftStep == step)" @onclick="() => SelectStep(captured)" disabled="@(!CanEditStep)">
-                    <span class="step-name">@name</span>
-                    <span class="step-legs">
-                        @foreach (char phase in "UVW")
-                        {
-                            <span class="leg @LegClass(name, phase)">@phase<small>@LegLabel(name, phase)</small></span>
-                        }
-                    </span>
-                </button>
-            }
-        </div>
+    <p class="safety-note">Sin límite de corriente ni de temperatura en el firmware. Ambas pruebas de potencia se detienen solas si el bridge deja de renovarlas (watchdog de 1,5 s), con STOP o con ESTOP.</p>
 
-        <label class="duty-field">
-            <span>Duty PWM</span>
-            <input type="range" min="0" max="@FormatInvariant(CommConstants.MaxStepTestDutyPercent)" step="0.5" value="@FormatInvariant(_draftDuty)" @oninput="UpdateStepDuty" disabled="@(!CanEditStep)" />
-            <strong>@_draftDuty.ToString("0.0", Inv) %</strong>
-        </label>
-
-        <div class="phase-footer">
-            <div class="phase-readouts">
-                <div><span>I bus</span><strong>@BusCurrentText <small>mA</small></strong></div>
-                <div><span>V bus</span><strong>@BusVoltageText <small>V</small></strong></div>
-            </div>
-            <div class="phase-actions">
-                <button class="primary" @onclick="ApplyStepTestAsync" disabled="@(!CanEditStep)">@(Snapshot.StepTest.Active ? "Aplicar cambios" : "Energizar")</button>
-                <button @onclick="StopAsync" disabled="@(_isBusy || !CanSendControl)">Apagar</button>
-            </div>
-        </div>
-        @if (_stepDraftDirty && Snapshot.StepTest.Active)
-        {
-            <p class="hint">Hay cambios sin aplicar.</p>
-        }
-    </section>
-
-    <section class="panel sine-panel">
-        <div class="panel-title">
-            <div class="panel-heading">
-                <h2>Lazo abierto sinusoidal</h2>
-                <span>SPWM trifasica · frecuencia electrica</span>
-            </div>
-            <div class="panel-heading-actions">
-                <div class="segmented compact" role="group" aria-label="Modo de aplicacion del lazo abierto">
-                    <button type="button" class="@SineModeButtonClass(SineInteractionMode.Manual)" aria-pressed="@(_sineInteractionMode == SineInteractionMode.Manual)" @onclick="() => SetSineInteractionModeAsync(SineInteractionMode.Manual)">MANUAL</button>
-                    <button type="button" class="@SineModeButtonClass(SineInteractionMode.Dynamic)" aria-pressed="@(_sineInteractionMode == SineInteractionMode.Dynamic)" @onclick="() => SetSineInteractionModeAsync(SineInteractionMode.Dynamic)">DINAMICO</button>
+    <div class="grid-2">
+        <section class="panel step-panel">
+            <header class="panel-header">
+                <div class="panel-heading">
+                    <h2>Paso de conmutación fijo</h2>
+                    <span>fase PWM · fase a GND · fase flotante</span>
                 </div>
-                <span class="badge @(Snapshot.SineDrive.Active ? "active" : null)">@(Snapshot.SineDrive.Active ? "ACTIVO" : "DETENIDO")</span>
-            </div>
-        </div>
-        <div class="sine-body">
-            <div class="sine-control-grid">
-                <label>
-                    Frecuencia electrica
-                    <input type="number" min="2" max="10" step="0.1" value="@FormatInvariant(_sineFrequencyHz)" @oninput="UpdateSineFrequency" disabled="@(_isBusy || !CanSendControl || Snapshot.StepTest.Active || Snapshot.Freewheel.Active)" />
-                    <span>Hz</span>
+                <span class="pill @(Snapshot.StepTest.Active ? "warn" : null)">@(Snapshot.StepTest.Active ? $"Energizado · {AppliedStepText}" : "Apagado")</span>
+            </header>
+            <div class="panel-body">
+                <div class="step-grid" role="radiogroup" aria-label="Paso de conmutacion">
+                    @foreach (CommutationStep step in Enum.GetValues<CommutationStep>())
+                    {
+                        CommutationStep captured = step;
+                        string name = step.ToString();
+                        <button type="button" role="radio" class="step-option @(_draftStep == step ? "selected" : null) @(IsAppliedStep(step) ? "applied" : null)" aria-checked="@(_draftStep == step)" @onclick="() => SelectStep(captured)" disabled="@(!CanEditStep)">
+                            <span class="step-name">@name</span>
+                            <span class="step-legs">
+                                @foreach (char phase in "UVW")
+                                {
+                                    <span class="leg @LegClass(name, phase)">@phase<small>@LegLabel(name, phase)</small></span>
+                                }
+                            </span>
+                        </button>
+                    }
+                </div>
+
+                <label class="range-field">
+                    <span>Duty PWM</span>
+                    <input type="range" min="0" max="@FormatInvariant(CommConstants.MaxStepTestDutyPercent)" step="0.5" value="@FormatInvariant(_draftDuty)" @oninput="UpdateStepDuty" disabled="@(!CanEditStep)" />
+                    <strong>@_draftDuty.ToString("0.0", Inv) %</strong>
                 </label>
-                <label>
-                    Amplitud de modulacion
+
+                <div class="readouts cols-2" style="margin-top:12px">
+                    <div class="readout"><span>I bus</span><strong>@BusCurrentText <small>mA</small></strong></div>
+                    <div class="readout"><span>V bus</span><strong>@BusVoltageText <small>V</small></strong></div>
+                </div>
+                @if (_stepDraftDirty && Snapshot.StepTest.Active)
+                {
+                    <p class="form-hint text-warn">Hay cambios sin aplicar.</p>
+                }
+            </div>
+            <footer class="panel-footer">
+                <button class="primary" @onclick="ApplyStepTestAsync" disabled="@(!CanEditStep)">@(Snapshot.StepTest.Active ? "Aplicar cambios" : "Energizar")</button>
+                <button class="stop" @onclick="StopAsync" disabled="@(_isBusy || !CanSendControl)">Apagar</button>
+            </footer>
+        </section>
+
+        <section class="panel sine-panel">
+            <header class="panel-header">
+                <div class="panel-heading">
+                    <h2>Lazo abierto sinusoidal</h2>
+                    <span>SPWM trifásica</span>
+                </div>
+                <div class="panel-heading-actions">
+                    <div class="segmented compact" role="group" aria-label="Modo de aplicacion del lazo abierto">
+                        <button type="button" class="@SineModeButtonClass(SineInteractionMode.Manual)" aria-pressed="@(_sineInteractionMode == SineInteractionMode.Manual)" @onclick="() => SetSineInteractionModeAsync(SineInteractionMode.Manual)">MANUAL</button>
+                        <button type="button" class="@SineModeButtonClass(SineInteractionMode.Dynamic)" aria-pressed="@(_sineInteractionMode == SineInteractionMode.Dynamic)" @onclick="() => SetSineInteractionModeAsync(SineInteractionMode.Dynamic)">DINAMICO</button>
+                    </div>
+                    <span class="pill @(Snapshot.SineDrive.Active ? "warn" : null)">@(Snapshot.SineDrive.Active ? "Activo" : "Detenido")</span>
+                </div>
+            </header>
+            <div class="panel-body sine-body">
+                <label class="range-field">
+                    <span>Frecuencia eléctrica</span>
+                    <span class="input-unit"><input type="number" min="2" max="10" step="0.1" value="@FormatInvariant(_sineFrequencyHz)" @oninput="UpdateSineFrequency" disabled="@(_isBusy || !CanSendControl || Snapshot.StepTest.Active || Snapshot.Freewheel.Active)" /><span class="unit">Hz</span></span>
+                    <strong>2–10 Hz</strong>
+                </label>
+                <label class="range-field">
+                    <span>Amplitud de modulación</span>
                     <input type="range" min="0" max="100" step="1" value="@FormatInvariant(_sineAmplitudePercent)" @oninput="UpdateSineAmplitudeDraft" @onchange="CommitSineAmplitude" disabled="@(_isBusy || !CanSendControl || Snapshot.StepTest.Active || Snapshot.Freewheel.Active)" />
-                    <span>@_sineAmplitudePercent.ToString("0.#", Inv) %</span>
+                    <strong>@_sineAmplitudePercent.ToString("0", Inv) %</strong>
                 </label>
+                <p class="sine-readback">@SineReadback</p>
             </div>
-            <div class="sine-actions">
+            <footer class="panel-footer sine-actions">
                 @if (_sineInteractionMode == SineInteractionMode.Dynamic && Snapshot.SineDrive.Active)
                 {
-                    <button class="primary sine-auto-active" disabled>Actualizacion automatica</button>
+                    <button class="primary sine-auto-active" disabled>Actualización automática</button>
                 }
                 else
                 {
                     <button class="primary" @onclick="ApplySineDriveAsync" disabled="@(_isBusy || !CanSendControl || Snapshot.StepTest.Active || Snapshot.Freewheel.Active)">@(Snapshot.SineDrive.Active ? "Aplicar cambios" : "Iniciar lazo abierto")</button>
                 }
-                <button @onclick="StopAsync" disabled="@(_isBusy || !CanSendControl)">STOP</button>
-                <span class="sine-sync-state @SineSyncClass">@SineSyncLabel</span>
-            </div>
-            <p class="sine-readback">@SineReadback</p>
-        </div>
-    </section>
+                <button class="stop" @onclick="StopAsync" disabled="@(_isBusy || !CanSendControl)">STOP</button>
+                <span class="pill sine-sync-state @SineSyncPillClass">@SineSyncLabel</span>
+            </footer>
+        </section>
+    </div>
 
     <section class="panel zc-panel">
-        <div class="panel-title">
+        <header class="panel-header">
             <div class="panel-heading">
-                <h2>Freewheel y diagnostico Zero Crossing</h2>
-                <span>Sensado pasivo de comparadores BEMF (etapa de potencia apagada) y remapeo ZC por software</span>
+                <h2>Freewheel y diagnóstico de cruce por cero</h2>
+                <span>sensado pasivo de los comparadores con la etapa de potencia apagada</span>
             </div>
-            <span class="badge @(Snapshot.Freewheel.Active ? "active" : null)">@(Snapshot.Freewheel.Active ? "FREEWHEEL · POTENCIA OFF" : "DETENIDO")</span>
-        </div>
+            <span class="pill @(Snapshot.Freewheel.Active ? "warn" : null)">@(Snapshot.Freewheel.Active ? "Freewheel · potencia OFF" : "Detenido")</span>
+        </header>
+        <div class="panel-body">
+            <div class="zc-verdict @ZcVerdictClass" role="status">@ZcVerdictText</div>
 
-        <div class="zc-verdict @ZcVerdictClass" role="status">@ZcVerdictText</div>
+            <div class="zc-channel-grid">
+                @for (byte ch = 0; ch < 3; ch++)
+                {
+                    byte hwCh = ch;
+                    bool isHigh = FreewheelReport?.IsPinHigh(hwCh) ?? false;
+                    bool isDead = FreewheelReport?.IsChannelDead(hwCh) ?? false;
+                    ushort edges = FreewheelReport?.EdgesForChannel(hwCh) ?? 0;
+                    string assignedPhase = EffectiveZcMap.PhaseForHardwareChannel(hwCh);
+                    <div class="zc-channel-card @(isDead ? "dead" : isHigh ? "high" : null)">
+                        <div class="zc-channel-head">
+                            <span class="zc-pin-name">@ZcChannelMap.HardwareChannelLabel(hwCh)</span>
+                            <span class="zc-phase-pill">Fase @assignedPhase</span>
+                        </div>
+                        <div class="zc-channel-metrics">
+                            <span class="zc-level @(isHigh ? "high" : "low")">@(FreewheelReport is null ? "-" : isHigh ? "HIGH" : "LOW")</span>
+                            <strong>@edges <small>flancos</small></strong>
+                        </div>
+                        @if (isDead)
+                        {
+                            <span class="zc-dead-tag">SIN SEÑAL</span>
+                        }
+                    </div>
+                }
+            </div>
 
-        <div class="zc-channel-grid">
-            @for (byte ch = 0; ch < 3; ch++)
+            <div class="readouts zc-stats">
+                <div class="readout"><span>Velocidad (a mano)</span><strong>@(FreewheelReport?.EstimatedRpm.ToString(Inv) ?? "-") <small>rpm</small></strong></div>
+                <div class="readout"><span>Pasos directos U→V→W</span><strong>@(FreewheelReport?.ForwardSteps.ToString(Inv) ?? "-")</strong></div>
+                <div class="readout"><span>Pasos inversos U→W→V</span><strong>@(FreewheelReport?.ReverseSteps.ToString(Inv) ?? "-")</strong></div>
+                <div class="readout"><span>Pasos inválidos</span><strong>@(FreewheelReport?.InvalidSteps.ToString(Inv) ?? "-")</strong></div>
+                <div class="readout"><span>Glitches</span><strong>@(FreewheelReport?.GlitchCount.ToString(Inv) ?? "-")</strong></div>
+                <div class="readout"><span>Asimetría</span><strong>@(FreewheelReport is { AvgStepTicks: > 0 } r ? $"{r.StepAsymmetryPct} %" : "-")</strong></div>
+            </div>
+
+            @if (FreewheelReport is { RecentEvents.Count: > 0 } reportWithEvents)
             {
-                byte hwCh = ch;
-                bool isHigh = FreewheelReport?.IsPinHigh(hwCh) ?? false;
-                bool isDead = FreewheelReport?.IsChannelDead(hwCh) ?? false;
-                ushort edges = FreewheelReport?.EdgesForChannel(hwCh) ?? 0;
-                string assignedPhase = EffectiveZcMap.PhaseForHardwareChannel(hwCh);
-                <div class="zc-channel-card @(isDead ? "dead" : isHigh ? "high" : null)">
-                    <div class="zc-channel-head">
-                        <span class="zc-pin-name">@ZcChannelMap.HardwareChannelLabel(hwCh)</span>
-                        <span class="zc-phase-pill">Fase @assignedPhase</span>
+                <div class="zc-sequence-strip">
+                    <span class="zc-seq-label">Últimos 6 flancos:</span>
+                    <div class="zc-seq-chips">
+                        @foreach (ZcRecentEvent ev in reportWithEvents.RecentEvents)
+                        {
+                            string phase = EffectiveZcMap.PhaseForHardwareChannel(ev.HardwareChannel);
+                            string arrow = ev.IsRising ? "↑" : "↓";
+                            <span class="zc-event-chip @(ev.IsRising ? "rising" : "falling")">@phase@arrow <small>@ZcChannelMap.HardwarePinShort(ev.HardwareChannel)</small></span>
+                        }
                     </div>
-                    <div class="zc-channel-metrics">
-                        <span class="zc-level @(isHigh ? "high" : "low")">@(FreewheelReport is null ? "-" : isHigh ? "HIGH" : "LOW")</span>
-                        <strong>@edges <small>flancos</small></strong>
-                    </div>
-                    @if (isDead)
-                    {
-                        <span class="zc-dead-tag">SIN SEÑAL</span>
-                    }
                 </div>
             }
-        </div>
 
-        <div class="zc-stats-row">
-            <div><span>RPM (mano)</span><strong>@(FreewheelReport?.EstimatedRpm.ToString(Inv) ?? "-")</strong></div>
-            <div><span>Directos (U→V→W)</span><strong>@(FreewheelReport?.ForwardSteps.ToString(Inv) ?? "-")</strong></div>
-            <div><span>Inversos (U→W→V)</span><strong>@(FreewheelReport?.ReverseSteps.ToString(Inv) ?? "-")</strong></div>
-            <div><span>Invalidos</span><strong>@(FreewheelReport?.InvalidSteps.ToString(Inv) ?? "-")</strong></div>
-            <div><span>Glitches</span><strong>@(FreewheelReport?.GlitchCount.ToString(Inv) ?? "-")</strong></div>
-            <div><span>Asimetria</span><strong>@(FreewheelReport is { AvgStepTicks: > 0 } r ? $"{r.StepAsymmetryPct} %" : "-")</strong></div>
-        </div>
-
-        @if (FreewheelReport is { RecentEvents.Count: > 0 } reportWithEvents)
-        {
-            <div class="zc-sequence-strip">
-                <span class="zc-seq-label">Ultimos 6 flancos:</span>
-                <div class="zc-seq-chips">
-                    @foreach (ZcRecentEvent ev in reportWithEvents.RecentEvents)
-                    {
-                        string phase = EffectiveZcMap.PhaseForHardwareChannel(ev.HardwareChannel);
-                        string arrow = ev.IsRising ? "↑" : "↓";
-                        <span class="zc-event-chip @(ev.IsRising ? "rising" : "falling")">@phase@arrow <small>@ZcChannelMap.HardwarePinShort(ev.HardwareChannel)</small></span>
-                    }
-                </div>
+            <div class="actions zc-freewheel-actions">
+                <span class="form-hint" style="margin:0">Mapeo activo <strong class="mono">@EffectiveZcMap.FormatSummary()</strong></span>
+                <span class="spacer"></span>
+                <button class="primary" @onclick="StartFreewheelAsync" disabled="@(!CanStartFreewheel)">@(Snapshot.Freewheel.Active ? "Reiniciar conteo" : "Iniciar freewheel")</button>
+                <button @onclick="StopFreewheelAsync" disabled="@(_isBusy || !CanSendControl || !Snapshot.Freewheel.Active)">Detener freewheel</button>
             </div>
-        }
 
-        <div class="phase-footer">
-            <div class="phase-readouts">
-                <div><span>Mapeo activo</span><strong>@EffectiveZcMap.FormatSummary()</strong></div>
-            </div>
-            <div class="phase-actions">
-                <button class="primary" @onclick="StartFreewheelAsync" disabled="@(!CanStartFreewheel)">@(Snapshot.Freewheel.Active ? "Reiniciar conteo" : "Iniciar Freewheel")</button>
-                <button @onclick="StopFreewheelAsync" disabled="@(_isBusy || !CanSendControl || !Snapshot.Freewheel.Active)">Detener Freewheel</button>
-            </div>
-        </div>
-
-        <div class="zc-tools-grid">
-            <div class="zc-subcard">
-                <div class="zc-subcard-head">
-                    <h3>Autodetectar correspondencia ZC ↔ Potencia</h3>
-                    <span>Aplica un pulso breve (~15 ms por fase) con duty bajo para identificar que pin ZC corresponde a U, V y W.</span>
-                </div>
-                <label class="duty-field">
-                    <span>Duty de sondeo</span>
-                    <input type="range" min="@FormatInvariant(CommConstants.MinZcAutoDetectDutyPercent)" max="@FormatInvariant(CommConstants.MaxZcAutoDetectDutyPercent)" step="1" value="@FormatInvariant(_autoDetectDuty)" @oninput="UpdateAutoDetectDuty" disabled="@(!CanAutoDetectZc)" />
-                    <strong>@_autoDetectDuty.ToString("0", Inv) %</strong>
-                </label>
-                <div class="zc-subcard-actions">
-                    <button class="primary" @onclick="RunAutoDetectAsync" disabled="@(!CanAutoDetectZc)">Autodetectar mapeo ZC</button>
-                    @if (Snapshot.Freewheel.LastAutoDetect is { HasDetectedMap: true, MatchesActiveMap: false } detectedToApply)
-                    {
-                        <button class="ghost" @onclick="ApplyDetectedZcMapAsync" disabled="@(!CanEditZcMap)">Aplicar detectado (@detectedToApply.DetectedMap!.FormatSummary())</button>
-                    }
-                </div>
-                @if (Snapshot.Freewheel.LastAutoDetect is { } autoDetect)
-                {
-                    <div class="zc-detect-result">
-                        <p class="zc-detect-summary">@DescribeAutoDetect(autoDetect)</p>
-                        <table class="zc-matrix" aria-label="Matriz de respuesta de comparadores">
-                            <thead>
-                                <tr>
-                                    <th>Excitando</th>
-                                    <th>PA0 (CH1)</th>
-                                    <th>PA1 (CH2)</th>
-                                    <th>PB10 (CH3)</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @for (int p = 0; p < 3; p++)
-                                {
-                                    string probeName = p == 0 ? "Fase U" : p == 1 ? "Fase V" : "Fase W";
-                                    <tr>
-                                        <th>@probeName</th>
-                                        @for (int ch = 0; ch < 3; ch++)
-                                        {
-                                            byte pct = autoDetect.HighPercent(p, ch);
-                                            <td class="@(pct >= 65 ? "hot" : pct <= 35 ? "cold" : null)">@pct %</td>
-                                        }
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
+            <div class="zc-tools-grid">
+                <div class="zc-subcard">
+                    <div class="zc-subcard-head">
+                        <h3>Autodetectar correspondencia ZC ↔ potencia</h3>
+                        <span>Aplica un pulso breve (~15 ms por fase) con duty bajo para identificar qué pin ZC corresponde a U, V y W.</span>
                     </div>
-                }
-            </div>
+                    <label class="range-field">
+                        <span>Duty de sondeo</span>
+                        <input type="range" min="@FormatInvariant(CommConstants.MinZcAutoDetectDutyPercent)" max="@FormatInvariant(CommConstants.MaxZcAutoDetectDutyPercent)" step="1" value="@FormatInvariant(_autoDetectDuty)" @oninput="UpdateAutoDetectDuty" disabled="@(!CanAutoDetectZc)" />
+                        <strong>@_autoDetectDuty.ToString("0", Inv) %</strong>
+                    </label>
+                    <div class="actions">
+                        <button class="primary" @onclick="RunAutoDetectAsync" disabled="@(!CanAutoDetectZc)">Autodetectar mapeo ZC</button>
+                        @if (Snapshot.Freewheel.LastAutoDetect is { HasDetectedMap: true, MatchesActiveMap: false } detectedToApply)
+                        {
+                            <button @onclick="ApplyDetectedZcMapAsync" disabled="@(!CanEditZcMap)">Aplicar detectado (@detectedToApply.DetectedMap!.FormatSummary())</button>
+                        }
+                    </div>
+                    @if (Snapshot.Freewheel.LastAutoDetect is { } autoDetect)
+                    {
+                        <div class="zc-detect-result">
+                            <p class="zc-detect-summary">@DescribeAutoDetect(autoDetect)</p>
+                            <table class="data-table zc-matrix" aria-label="Matriz de respuesta de comparadores">
+                                <thead>
+                                    <tr>
+                                        <th>Excitando</th>
+                                        <th class="num">PA0 (CH1)</th>
+                                        <th class="num">PA1 (CH2)</th>
+                                        <th class="num">PB10 (CH3)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @for (int p = 0; p < 3; p++)
+                                    {
+                                        string probeName = p == 0 ? "Fase U" : p == 1 ? "Fase V" : "Fase W";
+                                        <tr>
+                                            <th>@probeName</th>
+                                            @for (int ch = 0; ch < 3; ch++)
+                                            {
+                                                byte pct = autoDetect.HighPercent(p, ch);
+                                                <td class="num @(pct >= 65 ? "hot" : pct <= 35 ? "cold" : null)">@pct %</td>
+                                            }
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
 
-            <div class="zc-subcard">
-                <div class="zc-subcard-head">
-                    <h3>Remapeo ZC por software (RAM / Flash)</h3>
-                    <span>Permite corregir cables ZC cruzados sin resoldar ni recompilar. Guardar en Flash requiere estado IDLE.</span>
-                </div>
-                <div class="zc-map-selectors">
-                    <label>
-                        Fase U
-                        <select value="@_draftZcU" @onchange="OnDraftZcUChanged" disabled="@(!CanEditZcMap)">
-                            <option value="0">PA0 (CH1)</option>
-                            <option value="1">PA1 (CH2)</option>
-                            <option value="2">PB10 (CH3)</option>
-                        </select>
-                    </label>
-                    <label>
-                        Fase V
-                        <select value="@_draftZcV" @onchange="OnDraftZcVChanged" disabled="@(!CanEditZcMap)">
-                            <option value="0">PA0 (CH1)</option>
-                            <option value="1">PA1 (CH2)</option>
-                            <option value="2">PB10 (CH3)</option>
-                        </select>
-                    </label>
-                    <label>
-                        Fase W
-                        <select value="@_draftZcW" @onchange="OnDraftZcWChanged" disabled="@(!CanEditZcMap)">
-                            <option value="0">PA0 (CH1)</option>
-                            <option value="1">PA1 (CH2)</option>
-                            <option value="2">PB10 (CH3)</option>
-                        </select>
-                    </label>
-                </div>
-                @if (!DraftZcMap.IsValid)
-                {
-                    <p class="hint">Cada fase (U, V, W) debe tener un pin ZC distinto.</p>
-                }
-                <div class="zc-subcard-actions">
-                    <button type="button" class="ghost" @onclick="SwapDraftZcUV" disabled="@(!CanEditZcMap)">Invertir U ↔ V</button>
-                    <button class="primary" @onclick="ApplyDraftZcMapAsync" disabled="@(!CanEditZcMap || !DraftZcMap.IsValid)">Aplicar (RAM)</button>
-                    <button @onclick="SaveZcMapFlashAsync" disabled="@(!CanAutoDetectZc)">Guardar en Flash</button>
-                    <button type="button" class="ghost" @onclick="ResetZcMapAsync" disabled="@(!CanEditZcMap)">Defaults</button>
+                <div class="zc-subcard">
+                    <div class="zc-subcard-head">
+                        <h3>Remapeo ZC por software</h3>
+                        <span>Corrige cables ZC cruzados sin resoldar ni recompilar. Aplicar escribe en RAM; guardar en flash requiere IDLE.</span>
+                    </div>
+                    <div class="zc-map-selectors">
+                        <label>
+                            Fase U
+                            <select value="@_draftZcU" @onchange="OnDraftZcUChanged" disabled="@(!CanEditZcMap)">
+                                <option value="0">PA0 (CH1)</option>
+                                <option value="1">PA1 (CH2)</option>
+                                <option value="2">PB10 (CH3)</option>
+                            </select>
+                        </label>
+                        <label>
+                            Fase V
+                            <select value="@_draftZcV" @onchange="OnDraftZcVChanged" disabled="@(!CanEditZcMap)">
+                                <option value="0">PA0 (CH1)</option>
+                                <option value="1">PA1 (CH2)</option>
+                                <option value="2">PB10 (CH3)</option>
+                            </select>
+                        </label>
+                        <label>
+                            Fase W
+                            <select value="@_draftZcW" @onchange="OnDraftZcWChanged" disabled="@(!CanEditZcMap)">
+                                <option value="0">PA0 (CH1)</option>
+                                <option value="1">PA1 (CH2)</option>
+                                <option value="2">PB10 (CH3)</option>
+                            </select>
+                        </label>
+                    </div>
+                    @if (!DraftZcMap.IsValid)
+                    {
+                        <p class="form-hint text-bad">Cada fase (U, V, W) debe tener un pin ZC distinto.</p>
+                    }
+                    <div class="actions">
+                        <button type="button" @onclick="SwapDraftZcUV" disabled="@(!CanEditZcMap)">Invertir U ↔ V</button>
+                        <button class="primary" @onclick="ApplyDraftZcMapAsync" disabled="@(!CanEditZcMap || !DraftZcMap.IsValid)">Aplicar (RAM)</button>
+                        <button @onclick="SaveZcMapFlashAsync" disabled="@(!CanAutoDetectZc)">Guardar en flash</button>
+                        <span class="spacer"></span>
+                        <button type="button" class="ghost" @onclick="ResetZcMapAsync" disabled="@(!CanEditZcMap)">Valores por defecto</button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -324,13 +325,28 @@
             SineDynamicState.Error => "ERROR",
             _ => Snapshot.SineDrive.Active ? "LISTO" : "EN ESPERA"
         };
-    private string SineSyncClass => _sineInteractionMode == SineInteractionMode.Manual
-        ? "manual"
-        : _sineDynamicState.ToString().ToLowerInvariant();
+    private string? SineSyncPillClass => _sineInteractionMode == SineInteractionMode.Manual
+        ? null
+        : _sineDynamicState switch
+        {
+            SineDynamicState.Synchronized => "ok",
+            SineDynamicState.Error => "bad",
+            SineDynamicState.Pending or SineDynamicState.Applying or SineDynamicState.Draft => "warn",
+            _ => null
+        };
+    private DebugUiState D => Store.State.Debug;
 
     protected override void OnInitialized()
     {
         Snapshot = Bridge.Snapshot;
+        _draftStep = Enum.IsDefined(D.Step) ? D.Step : CommutationStep.UV;
+        _draftDuty = Math.Clamp(D.StepDutyPercent, 0, CommConstants.MaxStepTestDutyPercent);
+        _sineFrequencyHz = Math.Clamp(D.SineFrequencyHz, 2.0, 10.0);
+        _sineAmplitudePercent = Math.Clamp(D.SineAmplitudePercent, 0.0, 100.0);
+        _autoDetectDuty = Math.Clamp(
+            D.AutoDetectDutyPercent,
+            CommConstants.MinZcAutoDetectDutyPercent,
+            CommConstants.MaxZcAutoDetectDutyPercent);
         SynchronizeSineDraftFromSnapshot(force: true);
         SynchronizeStepDraftFromSnapshot();
         SynchronizeZcDraftFromSnapshot(force: true);
@@ -404,6 +420,7 @@
     {
         _draftStep = step;
         _stepDraftDirty = true;
+        PersistDrafts();
     }
 
     private void UpdateStepDuty(ChangeEventArgs args)
@@ -412,6 +429,7 @@
         {
             _draftDuty = Math.Clamp(value, 0, CommConstants.MaxStepTestDutyPercent);
             _stepDraftDirty = true;
+            PersistDrafts();
         }
     }
 
@@ -488,6 +506,7 @@
         {
             _sineFrequencyHz = value;
             _sineDraftDirty = true;
+            PersistDrafts();
             ScheduleDynamicFrequencyApply();
         }
     }
@@ -498,6 +517,7 @@
         {
             _sineAmplitudePercent = Math.Clamp(value, 0.0, 100.0);
             _sineDraftDirty = true;
+            PersistDrafts();
         }
     }
 
@@ -773,6 +793,7 @@
                 value,
                 CommConstants.MinZcAutoDetectDutyPercent,
                 CommConstants.MaxZcAutoDetectDutyPercent);
+            PersistDrafts();
         }
     }
 
@@ -877,6 +898,17 @@
     });
 
     // ---- Utilidades -----------------------------------------------------------
+
+    // Los borradores sobreviven a la navegacion y a reiniciar la GUI (UiStateStore).
+    private void PersistDrafts()
+    {
+        D.Step = _draftStep;
+        D.StepDutyPercent = _draftDuty;
+        D.SineFrequencyHz = _sineFrequencyHz;
+        D.SineAmplitudePercent = _sineAmplitudePercent;
+        D.AutoDetectDutyPercent = _autoDetectDuty;
+        Store.Save();
+    }
 
     private async Task BusyExecAsync(Func<Task> operation)
     {

@@ -9,43 +9,48 @@
             <span class="brand-mark">ESC</span>
             <span class="brand-copy">
                 <strong>ESC Control</strong>
-                <span>STM32F103 · BLDC</span>
+                <span>STM32F103 · BLDC sensorless</span>
             </span>
         </a>
 
         <nav class="primary-nav" aria-label="Navegacion principal">
+            <span class="nav-label">Operación</span>
             <NavLink href="/" Match="NavLinkMatch.All">
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3h6v8H3zM11 3h6v5h-6zM11 10h6v7h-6zM3 13h6v4H3z" /></svg>
                 <span>Dashboard</span>
-            </NavLink>
-            <NavLink href="/debug">
-                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v3M4.5 4.5l2 2M15.5 4.5l-2 2M6 9h8v5a4 4 0 0 1-8 0zM2 11h4M14 11h4M3 17l3-2M17 17l-3-2" /></svg>
-                <span>Debug</span>
             </NavLink>
             <NavLink href="/startup">
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 16 8 9l3 3 6-8M13 4h4v4" /></svg>
                 <span>Arranque</span>
             </NavLink>
+
+            <span class="nav-label">Ensayos</span>
             <NavLink href="/curvas">
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 17V3M3 17h14M5 14c3 0 4-2 6-5s3-4 6-4" /></svg>
                 <span>Curvas de carga</span>
             </NavLink>
             <NavLink href="/escalon">
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 17V3M3 17h14M3 14h4v-1c0-5 3-8 10-8" /></svg>
-                <span>Escalon</span>
+                <span>Respuesta al escalón</span>
+            </NavLink>
+
+            <span class="nav-label">Diagnóstico</span>
+            <NavLink href="/debug">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v3M4.5 4.5l2 2M15.5 4.5l-2 2M6 9h8v5a4 4 0 0 1-8 0zM2 11h4M14 11h4M3 17l3-2M17 17l-3-2" /></svg>
+                <span>Potencia y ZC</span>
             </NavLink>
         </nav>
 
         <section class="rail-config" aria-label="Configuracion activa del ESC">
             <div class="rail-config-title">
                 <span>Config MCU</span>
-                <button type="button" class="ghost" @onclick="RefreshReferenceAsync" disabled="@(_refreshing || !IsConnected)" title="Leer configuracion del MCU">Leer</button>
+                <button type="button" @onclick="RefreshReferenceAsync" disabled="@(_refreshing || !IsConnected)" title="Leer configuracion del MCU">Leer</button>
             </div>
             @if (_snapshot.ActiveControllerConfig is { } config)
             {
                 <dl class="rail-config-grid">
-                    <dt>KP · KI · KD</dt><dd>@GainText</dd>
-                    <dt>Pares polos</dt><dd>@config.PolePairs</dd>
+                    <dt>KP · KI</dt><dd>@GainText</dd>
+                    <dt>Pares de polos</dt><dd>@config.PolePairs</dd>
                     <dt>PWM</dt><dd>@KiloHertz(config.PwmFrequencyHz)</dd>
                     <dt>ARR</dt><dd>@(_snapshot.Status?.MaxPwm.ToString() ?? "-")</dd>
                     <dt>Rampa</dt><dd>@RampText(config.SpeedRampRpmPerSecond)</dd>
@@ -67,7 +72,7 @@
                 <select aria-label="Dispositivo HID" @bind="_selectedDevicePath" disabled="@(_busy || !_snapshot.Devices.Any() || IsConnected)">
                     @if (!_snapshot.Devices.Any())
                     {
-                        <option value="">0x3232:0xEC32 no detectado</option>
+                        <option value="">ESC 0x3232:0xEC32 no detectado</option>
                     }
                     else
                     {
@@ -77,7 +82,7 @@
                         }
                     }
                 </select>
-                <button type="button" class="icon-button ghost" @onclick="RefreshDevicesAsync" disabled="@_busy" title="Buscar dispositivos" aria-label="Buscar dispositivos">
+                <button type="button" class="icon-button" @onclick="RefreshDevicesAsync" disabled="@_busy" title="Buscar dispositivos" aria-label="Buscar dispositivos">
                     <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3v4h-4" /></svg>
                 </button>
                 @if (IsConnected)
@@ -91,14 +96,23 @@
             </div>
 
             <div class="header-actions">
-                <label class="mode-select" title="@ModeHint">
-                    <span>Modo</span>
-                    <select value="@_snapshot.Mode" @onchange="SetModeAsync" disabled="@_busy">
-                        <option value="@ControlMode.GuiControl">GUI control</option>
-                        <option value="@ControlMode.MonitorOnly">Solo monitoreo</option>
-                    </select>
-                </label>
-                <button type="button" class="topbar-estop" @onclick="EmergencyStopAsync" disabled="@(_estopBusy || !CanEmergencyStop)">ESTOP</button>
+                <span class="header-label">Modo</span>
+                <div class="segmented" role="group" aria-label="Modo de control" title="@ModeHint">
+                    <button type="button" class="@ModeClass(ControlMode.GuiControl)" aria-pressed="@(_snapshot.Mode == ControlMode.GuiControl)" @onclick="() => SetModeAsync(ControlMode.GuiControl)" disabled="@_busy">Control GUI</button>
+                    <button type="button" class="@ModeClass(ControlMode.MonitorOnly)" aria-pressed="@(_snapshot.Mode == ControlMode.MonitorOnly)" @onclick="() => SetModeAsync(ControlMode.MonitorOnly)" disabled="@_busy">Solo monitoreo</button>
+                </div>
+                <span class="header-divider" aria-hidden="true"></span>
+                <button type="button" class="icon-button" @onclick="ToggleThemeAsync" title="@(_dark ? "Tema claro" : "Tema oscuro")" aria-label="@(_dark ? "Cambiar a tema claro" : "Cambiar a tema oscuro")">
+                    @if (_dark)
+                    {
+                        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.5" /><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M4.3 15.7l1.4-1.4M14.3 5.7l1.4-1.4" /></svg>
+                    }
+                    else
+                    {
+                        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 12.3A7 7 0 0 1 7.7 3.5a7 7 0 1 0 8.8 8.8z" /></svg>
+                    }
+                </button>
+                <button type="button" class="topbar-estop" @onclick="EmergencyStopAsync" disabled="@(_estopBusy || !CanEmergencyStop)" title="Parada de emergencia: apaga la etapa de potencia">ESTOP</button>
             </div>
         </header>
 
@@ -106,14 +120,21 @@
         {
             <div class="alert" role="alert">@_snapshot.LastError</div>
         }
-        @if (!string.IsNullOrWhiteSpace(_layoutMessage))
-        {
-            <p class="layout-feedback" role="status" aria-live="polite">@_layoutMessage</p>
-        }
 
         <div class="page-content">
             @Body
         </div>
+
+        <footer class="statusbar" aria-label="Estado del enlace">
+            <span><i class="status-led @_ledClass" aria-hidden="true"></i>@_ledLabel</span>
+            <span>Enlace <strong>@(_snapshot.Status?.Transport ?? "-")</strong></span>
+            <span>MCU <strong>@(_snapshot.Status?.AppStateName ?? "-")</strong></span>
+            <span>n <strong>@SpeedText</strong></span>
+            <span>Bus <strong>@BusText</strong></span>
+            <span>Modo <strong>@(_snapshot.Mode == ControlMode.GuiControl ? "control GUI" : "monitoreo")</strong></span>
+            <span class="statusbar-message @(_layoutMessageIsError ? "error" : null)" role="status" aria-live="polite" title="@_layoutMessage">@_layoutMessage</span>
+            <span class="statusbar-time">@(IsConnected ? _snapshot.LastUpdated.ToLocalTime().ToString("HH:mm:ss", Inv) : "--:--:--")</span>
+        </footer>
     </div>
 </div>
 
@@ -127,28 +148,36 @@
     private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
 
     private string _ledClass = "led-notdetected";
-    private string _ledLabel = "SIN CONEXION";
+    private string _ledLabel = "Sin conexión";
     private BridgeSnapshot _snapshot = default!;
     private string? _selectedDevicePath;
     private string? _layoutMessage;
+    private bool _layoutMessageIsError;
     private bool _refreshing;
     private bool _busy;
     private bool _estopBusy;
+    private bool _dark;
     private bool _disposed;
 
     private bool IsConnected => _snapshot.State == DeviceConnectionState.Connected;
     private bool CanEmergencyStop => _snapshot.TransportOpen;
     private string GainText => _snapshot.ActiveControllerConfig is { } config
-        ? $"{Invariant(config.Kp, "0.00")} · {Invariant(config.Ki, "0.00")} · {Invariant(config.Kd, "0.00")}"
+        ? $"{Invariant(config.Kp, "0.00")} · {Invariant(config.Ki, "0.00")}"
         : "-";
-    private string ReferenceState => IsConnected ? "Sin leer" : "Desconectado";
+    private string ReferenceState => IsConnected ? "Sin leer." : "Conecta el ESC para leer la configuración activa.";
     private string SpeedRangeText => _snapshot.ActiveSpeedLimits is { } limits
         ? $"{limits.MinRpm}–{limits.MaxRpm} rpm"
+        : "-";
+    private string SpeedText => _snapshot.Status is { } status
+        ? $"{status.ActualSpeedRpm} / {status.SpeedSetpointRpm} rpm"
+        : "-";
+    private string BusText => _snapshot.Status?.Power is { Valid: true } power
+        ? $"{Invariant(power.BusVolts, "0.00")} V · {Invariant(power.CurrentMicroamps / 1000.0, "0")} mA"
         : "-";
     private string ModeHint => _snapshot.Mode switch
     {
         ControlMode.GuiControl => "La GUI puede enviar comandos al ESC.",
-        ControlMode.MonitorOnly => "Solo adquisicion y monitoreo.",
+        ControlMode.MonitorOnly => "Solo adquisición y monitoreo; ESTOP y abortar ensayos siguen disponibles.",
         _ => string.Empty
     };
 
@@ -159,7 +188,7 @@
         PickDefaultDevice();
     }
 
-    protected override void OnAfterRender(bool firstRender)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender)
         {
@@ -167,6 +196,15 @@
         }
 
         Bridge.SnapshotChanged += HandleSnapshotChanged;
+        try
+        {
+            _dark = await JS.InvokeAsync<string>("escTheme.get") == "dark";
+            StateHasChanged();
+        }
+        catch (JSException)
+        {
+            // Theme helper missing: keep the light default.
+        }
     }
 
     private void HandleSnapshotChanged(object? sender, EventArgs args)
@@ -188,36 +226,51 @@
     private async Task RefreshDevicesAsync() => await BusyAsync(async () =>
     {
         await Bridge.ScanAsync();
-        _layoutMessage = null;
+        SetMessage(null);
     });
 
     private async Task ConnectAsync() => await BusyAsync(async () =>
     {
         CommandResult result = await Bridge.ConnectAsync(_selectedDevicePath);
-        _layoutMessage = result.Success ? null : result.Message;
+        SetMessage(result.Success ? "Conectado." : result.Message, !result.Success);
     });
 
     private async Task DisconnectAsync() => await BusyAsync(async () =>
     {
         await Bridge.DisconnectAsync();
-        _layoutMessage = null;
+        SetMessage("Desconectado.");
     });
 
-    private async Task SetModeAsync(ChangeEventArgs args) => await BusyAsync(async () =>
+    private string ModeClass(ControlMode mode) => _snapshot.Mode == mode ? "active" : string.Empty;
+
+    private async Task SetModeAsync(ControlMode mode) => await BusyAsync(async () =>
     {
-        if (!Enum.TryParse(args.Value?.ToString(), out ControlMode mode))
+        if (_snapshot.Mode == mode)
         {
             return;
         }
 
-        if (!await JS.InvokeAsync<bool>("confirm", $"Cambiar modo a {mode}?"))
+        if (mode == ControlMode.MonitorOnly &&
+            !await JS.InvokeAsync<bool>("confirm", "Pasar a solo monitoreo?\nSe detienen las salidas manuales (lazo abierto, paso fijo) y la GUI deja de enviar comandos. ESTOP sigue disponible."))
         {
             return;
         }
 
         CommandResult result = await Bridge.SetModeAsync(mode);
-        _layoutMessage = result.Success ? null : result.Message;
+        SetMessage(result.Success ? $"Modo: {(mode == ControlMode.GuiControl ? "control GUI" : "solo monitoreo")}." : result.Message, !result.Success);
     });
+
+    private async Task ToggleThemeAsync()
+    {
+        _dark = !_dark;
+        try
+        {
+            await JS.InvokeVoidAsync("escTheme.set", _dark ? "dark" : "light");
+        }
+        catch (JSException)
+        {
+        }
+    }
 
     private async Task EmergencyStopAsync()
     {
@@ -226,7 +279,7 @@
         try
         {
             CommandResult result = await Bridge.EmergencyStopAsync();
-            _layoutMessage = result.Message;
+            SetMessage(result.Message, !result.Success);
         }
         finally
         {
@@ -240,10 +293,11 @@
         try
         {
             await Bridge.RefreshControllerConfigAsync();
+            SetMessage("Configuración del MCU leída.");
         }
         catch (Exception ex)
         {
-            _layoutMessage = $"No se pudo leer la configuracion del MCU: {ex.Message}";
+            SetMessage($"No se pudo leer la configuración del MCU: {ex.Message}", true);
         }
         finally
         {
@@ -263,7 +317,16 @@
         {
             _busy = false;
             _snapshot = Bridge.Snapshot;
+            UpdateLed(_snapshot.State);
         }
+    }
+
+    private void SetMessage(string? message, bool error = false)
+    {
+        _layoutMessage = string.IsNullOrWhiteSpace(message)
+            ? null
+            : $"{DateTime.Now.ToString("HH:mm:ss", Inv)}  {message}";
+        _layoutMessageIsError = error;
     }
 
     private void PickDefaultDevice()
@@ -303,7 +366,7 @@
     private static string Invariant(double value, string format) => value.ToString(format, Inv);
 
     private static string RampText(ushort rpmPerSecond) =>
-        rpmPerSecond == 0 ? "sin limite" : $"{rpmPerSecond} rpm/s";
+        rpmPerSecond == 0 ? "sin límite" : $"{rpmPerSecond} rpm/s";
 
     private static string KiloHertz(double hertz) =>
         hertz >= 1000 ? $"{Invariant(hertz / 1000.0, "0.#")} kHz" : $"{Invariant(hertz, "0")} Hz";

@@ -21,14 +21,14 @@
 
 
 #components-reconnect-modal {
-    background: #111a23;
-    border: 1px solid #355166;
-    color: #dcebf3;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    color: var(--text);
     width: min(24rem, calc(100vw - 2rem));
     margin: 20vh auto;
     padding: 2rem;
-    border-radius: 0;
-    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55);
+    border-radius: var(--radius);
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.25);
     opacity: 0;
     transition: display 0.5s allow-discrete, overlay 0.5s allow-discrete;
     animation: components-reconnect-modal-fadeOutOpacity 0.5s both;
@@ -42,7 +42,7 @@
 }
 
 #components-reconnect-modal::backdrop {
-    background-color: rgba(3, 8, 12, 0.78);
+    background-color: rgba(10, 14, 18, 0.55);
     animation: components-reconnect-modal-fadeInOpacity 0.5s ease-in-out;
     opacity: 1;
 }
@@ -90,19 +90,19 @@
 }
 
 #components-reconnect-modal button {
-    border: 1px solid #45c7f1;
-    background: #12384a;
-    color: #dff7ff;
+    border: 1px solid var(--accent-strong);
+    background: var(--accent);
+    color: #fff;
     padding: 8px 24px;
-    border-radius: 0;
+    border-radius: var(--radius);
 }
 
     #components-reconnect-modal button:hover {
-        background: #174d64;
+        background: var(--accent-strong);
     }
 
     #components-reconnect-modal button:active {
-        background: #12384a;
+        background: var(--accent);
     }
 
 .components-rejoining-animation {
@@ -113,7 +113,7 @@
 
     .components-rejoining-animation div {
         position: absolute;
-        border: 3px solid #45c7f1;
+        border: 3px solid var(--accent);
         opacity: 1;
         border-radius: 50%;
         animation: components-rejoining-animation 1.5s cubic-bezier(0, 0.2, 0.8, 1) infinite;

@@ -6,113 +6,95 @@
 
 <PageTitle>ESC · Dashboard</PageTitle>
 
-<main class="dashboard">
-    <section class="topbar">
-        <div>
-            <p class="eyebrow">Operacion en tiempo real</p>
+<main class="page">
+    <header class="page-header">
+        <div class="page-title">
             <h1>Control del motor</h1>
+            <p>Operación en lazo cerrado de velocidad, telemetría y parámetros activos.</p>
         </div>
-        <p class="command-feedback" role="status" aria-live="polite">@_lastCommandResult</p>
-    </section>
+        <div class="page-header-aside">
+            <span class="page-message" role="status" aria-live="polite" title="@_lastCommandResult">@_lastCommandResult</span>
+            <span class="pill @StateChipClass">@(Snapshot.Status?.AppStateName ?? "Sin conexión")</span>
+        </div>
+    </header>
 
-    <div class="dashboard-grid">
-        <div class="dashboard-main">
+    <div class="grid-main-side">
+        <div class="stack">
             <section class="panel telemetry-panel collapsible-panel @(IsPanelCollapsed(PanelTelemetry) ? "is-collapsed" : null)">
-                <div class="panel-title">
+                <header class="panel-header">
                     <div class="panel-heading">
                         <h2>Velocidad</h2>
                         <span>@Snapshot.SpeedTelemetry.SampleCount muestras · @Snapshot.SpeedTelemetry.EffectiveRateHz.ToString("0.0", Inv) Hz</span>
                     </div>
                     <div class="panel-heading-actions">
+                        @if (Snapshot.SpeedLoggingEnabled)
+                        {
+                            <span class="pill ok">Adquiriendo</span>
+                        }
                         <button type="button" class="panel-toggle" aria-expanded="@(!IsPanelCollapsed(PanelTelemetry))" aria-controls="speed-acquisition-body" aria-label='@PanelToggleLabel(PanelTelemetry, "Velocidad")' @onclick="() => TogglePanelAsync(PanelTelemetry)">
                             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7.5 5 5 5-5" /></svg>
                         </button>
                     </div>
-                </div>
+                </header>
                 <div id="speed-acquisition-body" class="panel-body" hidden="@IsPanelCollapsed(PanelTelemetry)">
                     <div class="telemetry-toolbar">
-                        <label>
-                            Tasa
-                            <input type="number" min="100" max="5000" step="50" @bind="_logRateMs" />
-                            <span>ms</span>
-                        </label>
-                        <button @onclick="SetLogRateAsync" disabled="@(_isBusy || !IsConnected)">Aplicar tasa</button>
-                        <span class="toolbar-spacer"></span>
                         @if (Snapshot.SpeedLoggingEnabled)
                         {
-                            <button @onclick="StopSpeedLogAsync" disabled="@(_isBusy || !IsConnected)">Detener adquisicion</button>
+                            <button class="stop" @onclick="StopSpeedLogAsync" disabled="@(_isBusy || !IsConnected)">Detener adquisición</button>
                         }
                         else
                         {
-                            <button class="primary" @onclick="StartSpeedLogAsync" disabled="@(_isBusy || !IsConnected)">Iniciar adquisicion</button>
+                            <button class="primary" @onclick="StartSpeedLogAsync" disabled="@(_isBusy || !IsConnected)">Iniciar adquisición</button>
                         }
+                        <span class="toolbar-spacer"></span>
+                        <label>
+                            Período de log
+                            <span class="input-unit"><input type="number" min="100" max="5000" step="50" @bind="_logRateMs" /><span class="unit">ms</span></span>
+                        </label>
+                        <button @onclick="SetLogRateAsync" disabled="@(_isBusy || !IsConnected)">Aplicar</button>
                     </div>
                     <SpeedChart Samples="@_speedSamples"
                                 SetpointRpm="@Snapshot.Status?.SpeedSetpointRpm"
                                 ClearRequested="ClearSpeedTelemetry" />
                     <div class="telemetry-stats">
-                        <span>Ultima: @(Snapshot.SpeedTelemetry.LastValue?.ToString("0.0", Inv) ?? "-") @Snapshot.SpeedTelemetry.Unit</span>
-                        <span>Descartadas: @Snapshot.SpeedTelemetry.DroppedSamples</span>
+                        <span>Última <strong>@(Snapshot.SpeedTelemetry.LastValue?.ToString("0.0", Inv) ?? "-") @Snapshot.SpeedTelemetry.Unit</strong></span>
+                        <span>Descartadas <strong>@Snapshot.SpeedTelemetry.DroppedSamples</strong></span>
                     </div>
                 </div>
             </section>
 
             <section class="panel current-panel collapsible-panel @(IsPanelCollapsed(PanelLoad) ? "is-collapsed" : null)">
-                <div class="panel-title">
+                <header class="panel-header">
                     <div class="panel-heading">
                         <h2>Esfuerzo de control</h2>
-                        <span>Duty @Snapshot.DutyTelemetry.SampleCount muestras</span>
+                        <span>Duty · @Snapshot.DutyTelemetry.SampleCount muestras</span>
                     </div>
                     <div class="panel-heading-actions">
                         <button type="button" class="panel-toggle" aria-expanded="@(!IsPanelCollapsed(PanelLoad))" aria-controls="load-acquisition-body" aria-label='@PanelToggleLabel(PanelLoad, "Esfuerzo de control")' @onclick="() => TogglePanelAsync(PanelLoad)">
                             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7.5 5 5 5-5" /></svg>
                         </button>
                     </div>
-                </div>
+                </header>
                 <div id="load-acquisition-body" class="panel-body" hidden="@IsPanelCollapsed(PanelLoad)">
                     <div class="electrical-telemetry" aria-label="Duty">
                         @ChannelCard(LogParam.Duty, "TIM1 · PI RPM", "Duty", Snapshot.DutyTelemetry, Snapshot.DutyLoggingEnabled, "%", "iu")
                     </div>
-                    <p class="hint">Duty comandado por el PI. Para comparar carga entre fluidos usar la pagina Curvas de carga (corriente de bus contra una tara).</p>
+                    <p class="form-hint">Duty comandado por el PI. Para comparar la carga entre fluidos usá Curvas de carga (corriente de bus contra una tara).</p>
                 </div>
             </section>
         </div>
 
-        <aside class="dashboard-side">
-            <section class="panel supply-panel collapsible-panel @(IsPanelCollapsed(PanelSupply) ? "is-collapsed" : null)">
-                <div class="panel-title">
-                    <div class="panel-heading">
-                        <h2>Alimentacion</h2>
-                        <span>INA219 · bus DC · @SupplyStateText</span>
-                    </div>
-                    <div class="panel-heading-actions">
-                        <button type="button" class="panel-toggle" aria-expanded="@(!IsPanelCollapsed(PanelSupply))" aria-controls="supply-monitor-body" aria-label='@PanelToggleLabel(PanelSupply, "Alimentacion")' @onclick="() => TogglePanelAsync(PanelSupply)">
-                            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7.5 5 5 5-5" /></svg>
-                        </button>
-                    </div>
-                </div>
-                <div id="supply-monitor-body" class="panel-body" hidden="@IsPanelCollapsed(PanelSupply)">
-                    <div class="supply-readouts" aria-live="polite">
-                        <div class="supply-reading voltage"><span>Voltaje</span><strong>@SupplyVoltageText <small>V</small></strong></div>
-                        <div class="supply-reading current"><span>Corriente</span><strong>@SupplyCurrentText <small>@SupplyCurrentUnit</small></strong></div>
-                        <div class="supply-reading power"><span>Potencia</span><strong>@SupplyPowerText <small>W</small></strong></div>
-                    </div>
-                    <p class="supply-state @SupplyStateClass">@SupplyStateDetail</p>
-                    <div class="supply-telemetry">
-                        @ChannelCard(LogParam.BusVoltage, "INA219 · VIN-", "Voltaje bus", Snapshot.BusVoltageTelemetry, Snapshot.BusVoltageLoggingEnabled, "mV", "vbus")
-                        @ChannelCard(LogParam.BusCurrent, "INA219 · R100", "Corriente bus", Snapshot.BusCurrentTelemetry, Snapshot.BusCurrentLoggingEnabled, "mA", "ibus")
-                    </div>
-                    <p class="hint">Lectura en vivo via GET_STATUS (500 ms). La adquisicion por telemetria solo emite fuera de IDLE. Requiere transporte USB (PB6/PB7 compartidos con UART).</p>
-                </div>
-            </section>
-
+        <aside class="stack side">
             <section class="panel command-panel collapsible-panel @(IsPanelCollapsed(PanelPower) ? "is-collapsed" : null)">
-                <div class="panel-title">
-                    <h2>Marcha</h2>
+                <header class="panel-header">
+                    <div class="panel-heading">
+                        <h2>Marcha</h2>
+                        <span>@(Snapshot.Status is { } st ? $"{st.ActualSpeedRpm} rpm · duty {st.DutyPercent?.ToString("0.0", Inv) ?? "-"} %" : "sin datos")</span>
+                    </div>
                     <button type="button" class="panel-toggle" aria-expanded="@(!IsPanelCollapsed(PanelPower))" aria-controls="power-command-body" aria-label='@PanelToggleLabel(PanelPower, "Marcha")' @onclick="() => TogglePanelAsync(PanelPower)">
                         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7.5 5 5 5-5" /></svg>
                     </button>
-                </div>
+                </header>
                 <div id="power-command-body" class="panel-body" hidden="@IsPanelCollapsed(PanelPower)">
                     <div class="action-grid">
                         <button class="run" @onclick="RunAsync" disabled="@(_isBusy || !CanSendControl)">RUN</button>
@@ -124,47 +106,47 @@
                     }
                     @if (Snapshot.Mode != ControlMode.GuiControl)
                     {
-                        <p class="hint">@ModeHint</p>
+                        <p class="form-hint">@ModeHint</p>
                     }
                 </div>
             </section>
 
             <section class="panel status-panel collapsible-panel @(IsPanelCollapsed(PanelStatus) ? "is-collapsed" : null)">
-                <div class="panel-title">
+                <header class="panel-header">
                     <h2>Estado del ESC</h2>
                     <div class="panel-heading-actions">
-                        <button class="ghost" @onclick="RefreshStatusAsync" disabled="@(_isBusy || !IsConnected)">Actualizar</button>
+                        <button class="sm ghost" @onclick="RefreshStatusAsync" disabled="@(_isBusy || !IsConnected)">Actualizar</button>
                         <button type="button" class="panel-toggle" aria-expanded="@(!IsPanelCollapsed(PanelStatus))" aria-controls="esc-status-body" aria-label='@PanelToggleLabel(PanelStatus, "Estado del ESC")' @onclick="() => TogglePanelAsync(PanelStatus)">
                             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7.5 5 5 5-5" /></svg>
                         </button>
                     </div>
-                </div>
+                </header>
                 <div id="esc-status-body" class="panel-body" hidden="@IsPanelCollapsed(PanelStatus)">
                     <div class="kpi-grid">
                         <div class="kpi kpi-wide"><span>Estado</span><strong class="state-chip @StateChipClass">@(Snapshot.Status?.AppStateName ?? "-")</strong></div>
-                        <div class="kpi"><span>Setpoint</span><strong>@(Snapshot.Status?.SpeedSetpointRpm.ToString() ?? "-") <small>rpm</small></strong></div>
-                        <div class="kpi"><span>Referencia</span><strong>@(Snapshot.Status?.ReferenceRpm?.ToString() ?? "-") <small>rpm</small></strong></div>
+                        <div class="kpi"><span>Consigna</span><strong>@(Snapshot.Status?.SpeedSetpointRpm.ToString() ?? "-") <small>rpm</small></strong></div>
+                        <div class="kpi"><span>Referencia (rampa)</span><strong>@(Snapshot.Status?.ReferenceRpm?.ToString() ?? "-") <small>rpm</small></strong></div>
                         <div class="kpi"><span>Velocidad</span><strong>@(Snapshot.Status?.ActualSpeedRpm.ToString() ?? "-") <small>rpm</small></strong></div>
                         <div class="kpi"><span>Duty</span><strong>@(Snapshot.Status?.DutyPercent?.ToString("0.0", Inv) ?? "-") <small>%</small></strong></div>
-                        <div class="kpi"><span>Max PWM</span><strong>@(Snapshot.Status?.MaxPwm.ToString() ?? "-")</strong></div>
+                        <div class="kpi"><span>ARR (máx. PWM)</span><strong>@(Snapshot.Status?.MaxPwm.ToString() ?? "-")</strong></div>
                         <div class="kpi"><span>Transporte</span><strong>@(Snapshot.Status?.Transport ?? "-")</strong></div>
-                        <div class="kpi"><span>Stall</span><strong class="@FlagClass(Snapshot.Status?.MotorStalled, true)">@BoolText(Snapshot.Status?.MotorStalled)</strong></div>
-                        <div class="kpi"><span>Cruces ZC</span><strong class="@FlagClass(Snapshot.Status?.ConsistentZeroCrossing, false)">@BoolText(Snapshot.Status?.ConsistentZeroCrossing)</strong></div>
+                        <div class="kpi"><span>Rotor bloqueado</span><strong class="@FlagClass(Snapshot.Status?.MotorStalled, true)">@BoolText(Snapshot.Status?.MotorStalled)</strong></div>
+                        <div class="kpi"><span>Cruces ZC consistentes</span><strong class="@FlagClass(Snapshot.Status?.ConsistentZeroCrossing, false)">@BoolText(Snapshot.Status?.ConsistentZeroCrossing)</strong></div>
                     </div>
                     @if (Snapshot.Status?.ZcDiagnostics is { } zc)
                     {
-                        <h3 class="zc-diag-title">Diagnostico ZC <small>@(zc.SampledDetector ? "muestreo sincronizado" : "flanco (input capture)")</small></h3>
+                        <h3 class="subsection-title" style="margin-top:14px">Diagnóstico ZC <small>@(zc.SampledDetector ? "muestreo sincronizado" : "flanco (input capture)")</small></h3>
                         <div class="kpi-grid">
                             <div class="kpi"><span>Reinicios</span><strong>@zc.RestartCount</strong></div>
                             <div class="kpi"><span>Cruces</span><strong>@zc.ZcEvents</strong></div>
                             <div class="kpi"><span>Glitches</span><strong>@zc.Glitches</strong></div>
                             <div class="kpi"><span>Chequeos W</span><strong>@zc.WChecksPassed <small>ok</small> / @zc.WChecksFailed <small>fallo</small></strong></div>
-                            <div class="kpi"><span>Desvio max</span><strong class="@ZcDeviationClass(zc.MaxDeviationFraction)">@Pct(zc.MaxDeviationFraction) <small>lim 25 %</small></strong></div>
-                            <div class="kpi"><span>Subida - bajada</span><strong>@Pct(zc.RiseFallAsymmetryFraction)</strong></div>
+                            <div class="kpi"><span>Desvío máx.</span><strong class="@ZcDeviationClass(zc.MaxDeviationFraction)">@Pct(zc.MaxDeviationFraction) <small>lím. 25 %</small></strong></div>
+                            <div class="kpi"><span>Subida − bajada</span><strong>@Pct(zc.RiseFallAsymmetryFraction)</strong></div>
                         </div>
                         @if (zc.HasWCheck)
                         {
-                            <p class="hint">Ultimos intervalos de W:
+                            <p class="form-hint">Últimos intervalos de W:
                                 @for (int i = 0; i < zc.WPeriodTicks.Count; i++)
                                 {
                                     <span class="zc-period">@(zc.EndsOnRisingEdge(i) ? "↑" : "↓") @zc.PeriodMs(i).ToString("0.00", Inv) ms</span>
@@ -175,13 +157,40 @@
                 </div>
             </section>
 
+            <section class="panel supply-panel collapsible-panel @(IsPanelCollapsed(PanelSupply) ? "is-collapsed" : null)">
+                <header class="panel-header">
+                    <div class="panel-heading">
+                        <h2>Alimentación</h2>
+                        <span>INA219 · bus DC · @SupplyStateText</span>
+                    </div>
+                    <div class="panel-heading-actions">
+                        <button type="button" class="panel-toggle" aria-expanded="@(!IsPanelCollapsed(PanelSupply))" aria-controls="supply-monitor-body" aria-label='@PanelToggleLabel(PanelSupply, "Alimentacion")' @onclick="() => TogglePanelAsync(PanelSupply)">
+                            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7.5 5 5 5-5" /></svg>
+                        </button>
+                    </div>
+                </header>
+                <div id="supply-monitor-body" class="panel-body" hidden="@IsPanelCollapsed(PanelSupply)">
+                    <div class="readouts cols-3 supply-readouts" aria-live="polite">
+                        <div class="readout"><span>Tensión</span><strong>@SupplyVoltageText <small>V</small></strong></div>
+                        <div class="readout"><span>Corriente</span><strong>@SupplyCurrentText <small>@SupplyCurrentUnit</small></strong></div>
+                        <div class="readout"><span>Potencia</span><strong>@SupplyPowerText <small>W</small></strong></div>
+                    </div>
+                    <p class="supply-state @SupplyStateClass">@SupplyStateDetail</p>
+                    <div class="supply-telemetry">
+                        @ChannelCard(LogParam.BusVoltage, "INA219 · VIN-", "Tensión bus", Snapshot.BusVoltageTelemetry, Snapshot.BusVoltageLoggingEnabled, "mV", "vbus")
+                        @ChannelCard(LogParam.BusCurrent, "INA219 · R100", "Corriente bus", Snapshot.BusCurrentTelemetry, Snapshot.BusCurrentLoggingEnabled, "mA", "ibus")
+                    </div>
+                    <p class="form-hint">Lectura en vivo vía GET_STATUS (500 ms). La telemetría solo emite fuera de IDLE. Requiere transporte USB (PB6/PB7 compartidos con la UART).</p>
+                </div>
+            </section>
+
             <section class="panel parameter-panel collapsible-panel @(IsPanelCollapsed(PanelParameters) ? "is-collapsed" : null)">
-                <div class="panel-title">
-                    <h2>Parametros</h2>
+                <header class="panel-header">
+                    <h2>Parámetros</h2>
                     <button type="button" class="panel-toggle" aria-expanded="@(!IsPanelCollapsed(PanelParameters))" aria-controls="parameter-adjustment-body" aria-label='@PanelToggleLabel(PanelParameters, "Parametros")' @onclick="() => TogglePanelAsync(PanelParameters)">
                         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7.5 5 5 5-5" /></svg>
                     </button>
-                </div>
+                </header>
                 <div id="parameter-adjustment-body" class="panel-body" hidden="@IsPanelCollapsed(PanelParameters)">
                     @if (_controls.Count == 0 && !string.IsNullOrWhiteSpace(ControlProvider.LastError))
                     {
@@ -193,7 +202,7 @@
                             @ControlRow(control)
                         }
                     </div>
-                    <p class="hint">Aplicar escribe en RAM; el disco guarda en flash (requiere IDLE).</p>
+                    <p class="form-hint">Aplicar escribe en RAM; el disquete guarda toda la configuración activa en flash (requiere IDLE).</p>
                 </div>
             </section>
         </aside>
@@ -218,7 +227,7 @@
     private readonly Dictionary<string, double> _controlValues = new(StringComparer.OrdinalIgnoreCase);
     private ushort _logRateMs = 500;
     private readonly HashSet<string> _collapsedPanels = new(StringComparer.Ordinal);
-    private string _lastCommandResult = "Listo.";
+    private string _lastCommandResult = string.Empty;
     private bool _isBusy;
     private bool _disposed;
     private bool _configLoaded;

@@ -1,244 +1,248 @@
 @page "/curvas"
 @implements IAsyncDisposable
 @inject EscBridgeService Bridge
+@inject UiStateStore Store
 @inject IJSRuntime JS
 @using System.Globalization
 @using System.Text
 
 <PageTitle>ESC · Curvas de carga</PageTitle>
 
-<main class="dashboard load-curves-page">
-    <section class="topbar">
-        <div>
-            <p class="eyebrow">Identificacion de carga del agitador</p>
+<main class="page">
+    <header class="page-header">
+        <div class="page-title">
             <h1>Curvas de carga</h1>
+            <p>Identificación de la carga del agitador: barrido de velocidad en lazo cerrado.</p>
         </div>
-        <div class="topbar-actions">
-            <div class="connection-state">
-                <span>Barrido</span>
-                <strong class="state-chip @StateChipClass">@StateText</strong>
-            </div>
+        <div class="page-header-aside">
+            @if (!string.IsNullOrWhiteSpace(_result))
+            {
+                <span class="page-message" role="status" aria-live="polite" title="@_result">@_result</span>
+            }
+            <span class="pill @StatePillClass">@StateText</span>
         </div>
-    </section>
+    </header>
 
-    <section class="startup-summary">
-        <p>El firmware recorre la consigna en lazo cerrado y promedia cada punto (rpm, duty, tension y corriente de bus del INA219). Guarda o importa varias curvas para superponerlas y marca una como tara (p. ej. la pildora en aire) para ver cuanto agrega el fluido.</p>
-        <span>@_result</span>
-    </section>
+    <p class="page-note">
+        El firmware recorre la consigna y promedia cada punto (rpm, duty, tensión y corriente de bus del INA219).
+        Guardá o importá varias curvas para superponerlas y marcá una como tara (p. ej. la píldora en aire) para ver cuánto agrega el fluido.
+    </p>
 
-    <div class="curves-grid">
+    <div class="grid-form-status">
         <section class="panel">
-            <div class="panel-title">
-                <h2>Barrido</h2>
-                <span>@(Snapshot.ActiveSpeedLimits is { } l ? $"rango {l.MinRpm}–{l.MaxRpm} rpm" : "rango sin leer")</span>
+            <header class="panel-header">
+                <h2>Plan del barrido</h2>
+                <span class="panel-meta">@(Snapshot.ActiveSpeedLimits is { } l ? $"rango activo {l.MinRpm}–{l.MaxRpm} rpm" : "rango sin leer")</span>
+            </header>
+            <div class="panel-body">
+                <div class="fields">
+                    <label class="field">
+                        <span class="field-label">Modo</span>
+                        <select @bind="S.Mode" @bind:after="Store.Save" disabled="@(!CanEdit)">
+                            <option value="@LoadSweepMode.Staircase">Escalera</option>
+                            <option value="@LoadSweepMode.Ramp">Rampa continua</option>
+                        </select>
+                    </label>
+                    <label class="field">
+                        <span class="field-label">@(S.Mode == LoadSweepMode.Ramp ? "Pendiente" : "Escalón")</span>
+                        <span class="input-unit"><input type="number" min="1" step="10" @bind="S.StepOrRate" @bind:after="Store.Save" disabled="@(!CanEdit)" /><span class="unit">@(S.Mode == LoadSweepMode.Ramp ? "rpm/s" : "rpm")</span></span>
+                    </label>
+                    <label class="field">
+                        <span class="field-label">Velocidad inicial</span>
+                        <span class="input-unit"><input type="number" min="0" step="50" @bind="S.StartRpm" @bind:after="Store.Save" disabled="@(!CanEdit)" /><span class="unit">rpm</span></span>
+                    </label>
+                    <label class="field">
+                        <span class="field-label">Velocidad final</span>
+                        <span class="input-unit"><input type="number" min="0" step="50" @bind="S.EndRpm" @bind:after="Store.Save" disabled="@(!CanEdit)" /><span class="unit">rpm</span></span>
+                    </label>
+                    <label class="field">
+                        <span class="field-label">Asentamiento por punto</span>
+                        <span class="input-unit"><input type="number" min="0" max="@CommConstants.LoadSweepMaxSettleMs" step="100" @bind="S.SettleMs" @bind:after="Store.Save" disabled="@(!CanEdit)" /><span class="unit">ms</span></span>
+                    </label>
+                    <label class="field">
+                        <span class="field-label">Ventana de promedio</span>
+                        <span class="input-unit"><input type="number" min="@CommConstants.LoadSweepMinWindowMs" max="@CommConstants.LoadSweepMaxWindowMs" step="100" @bind="S.WindowMs" @bind:after="Store.Save" disabled="@(!CanEdit)" /><span class="unit">ms</span></span>
+                    </label>
+                    <label class="field check">
+                        <input type="checkbox" @bind="S.StopAtEnd" @bind:after="Store.Save" disabled="@(!CanEdit)" />
+                        <span>Detener el motor al terminar</span>
+                    </label>
+                </div>
+                <p class="form-hint">@PlanText</p>
             </div>
-            <div class="sweep-form">
-                <label>
-                    <span>Modo</span>
-                    <select @bind="_mode" disabled="@(!CanEdit)">
-                        <option value="@LoadSweepMode.Staircase">Escalera</option>
-                        <option value="@LoadSweepMode.Ramp">Rampa continua</option>
-                    </select>
-                </label>
-                <label>
-                    <span>Inicio <small>rpm</small></span>
-                    <input type="number" min="0" step="50" @bind="_startRpm" disabled="@(!CanEdit)" />
-                </label>
-                <label>
-                    <span>Fin <small>rpm</small></span>
-                    <input type="number" min="0" step="50" @bind="_endRpm" disabled="@(!CanEdit)" />
-                </label>
-                <label>
-                    <span>@(_mode == LoadSweepMode.Ramp ? "Pendiente" : "Escalon") <small>@(_mode == LoadSweepMode.Ramp ? "rpm/s" : "rpm")</small></span>
-                    <input type="number" min="1" step="10" @bind="_stepOrRate" disabled="@(!CanEdit)" />
-                </label>
-                <label>
-                    <span>Asentamiento <small>ms</small></span>
-                    <input type="number" min="0" max="@CommConstants.LoadSweepMaxSettleMs" step="100" @bind="_settleMs" disabled="@(!CanEdit)" />
-                </label>
-                <label>
-                    <span>Ventana <small>ms</small></span>
-                    <input type="number" min="@CommConstants.LoadSweepMinWindowMs" max="@CommConstants.LoadSweepMaxWindowMs" step="100" @bind="_windowMs" disabled="@(!CanEdit)" />
-                </label>
-                <label class="checkbox">
-                    <input type="checkbox" @bind="_stopAtEnd" disabled="@(!CanEdit)" />
-                    <span>Detener el motor al terminar</span>
-                </label>
-            </div>
-            <p class="hint">@PlanText</p>
-            <div class="sweep-actions">
+            <footer class="panel-footer">
                 <button class="primary" @onclick="StartAsync" disabled="@(!CanEdit)">Iniciar barrido</button>
                 <button class="stop" @onclick="AbortAsync" disabled="@(_isBusy || !Sweep.Active)">Abortar</button>
-                <button @onclick="RefreshAsync" disabled="@(_isBusy || !IsConnected)">Leer del MCU</button>
+                <span class="spacer"></span>
+                <button @onclick="RefreshAsync" disabled="@(_isBusy || !IsConnected)" title="Releer estado y puntos de la tabla del MCU">Leer del MCU</button>
+            </footer>
+        </section>
+
+        <section class="panel">
+            <header class="panel-header">
+                <h2>Estado del barrido</h2>
+                <span class="panel-meta">@(Sweep.LastUpdatedAt?.ToLocalTime().ToString("HH:mm:ss", Inv) ?? "sin leer")</span>
+            </header>
+            <div class="panel-body">
+                <div class="readouts cols-2">
+                    <div class="readout wide @StatePillClass"><span>Estado</span><strong>@StateText</strong></div>
+                    <div class="readout"><span>Puntos</span><strong>@Sweep.Points.Count <small>/ @(Sweep.Status?.PointCount.ToString() ?? "-")</small></strong></div>
+                    <div class="readout"><span>Consigna objetivo</span><strong>@(Sweep.Status?.TargetRpm.ToString() ?? "-") <small>rpm</small></strong></div>
+                    <div class="readout"><span>I bus en reposo</span><strong>@IdleCurrentText <small>mA</small></strong></div>
+                    <div class="readout"><span>Tiempo transcurrido</span><strong>@ElapsedText <small>s</small></strong></div>
+                    <div class="readout"><span>Velocidad actual</span><strong>@(Snapshot.Status?.ActualSpeedRpm.ToString() ?? "-") <small>rpm</small></strong></div>
+                    <div class="readout"><span>Duty actual</span><strong>@(Snapshot.Status?.DutyPercent?.ToString("0.0", Inv) ?? "-") <small>%</small></strong></div>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(Sweep.LastError))
+                {
+                    <p class="result error">@Sweep.LastError</p>
+                }
+            </div>
+        </section>
+    </div>
+
+    <div class="grid-main-side">
+        <section class="panel">
+            <header class="panel-header">
+                <h2>Gráfico</h2>
+                <div class="panel-tools">
+                    <label>
+                        Eje Y
+                        <select @bind="S.Metric" @bind:after="PlotOptionChanged">
+                            <option value="@LoadCurveMetric.BusCurrent">Corriente de bus [mA]</option>
+                            <option value="@LoadCurveMetric.Duty">Duty [%]</option>
+                            <option value="@LoadCurveMetric.BusPower">Potencia de bus [W]</option>
+                            <option value="@LoadCurveMetric.RpmStd">Dispersión de velocidad [rpm]</option>
+                            <option value="@LoadCurveMetric.LoadCurrentVsTare" disabled="@(Sweep.TareCurve is null)">Corriente de carga vs tara [mA]</option>
+                        </select>
+                    </label>
+                    <label class="check">
+                        <input type="checkbox" @bind="S.SubtractTare" @bind:after="PlotOptionChanged" disabled="@(Sweep.TareCurve is null || LoadCurveAnalysis.NeedsTare(S.Metric))" />
+                        Restar tara
+                    </label>
+                    <button class="sm" @onclick="() => ExportPngAsync(false)" disabled="@(_series.Count == 0)" title="Guardar la figura como PNG">PNG</button>
+                    <button class="sm" @onclick="() => ExportPngAsync(true)" disabled="@(_series.Count == 0)" title="Copiar la figura al portapapeles">Copiar</button>
+                </div>
+            </header>
+            <div class="panel-body">
+                <XYPlot @ref="_plot"
+                        Series="_series"
+                        Height="420"
+                        IncludeZeroY="true"
+                        XTitle="Velocidad media [rpm]"
+                        YTitle="@YAxisTitle"
+                        XSymbol="n" XUnit="rpm"
+                        YSymbol="@MetricSymbol" YUnit="@LoadCurveAnalysis.Unit(S.Metric)"
+                        EmptyMessage="Sin curvas visibles: corré un barrido o importá un CSV."
+                        AriaLabel="Curvas de carga" />
+                <p class="form-hint">@MetricHint</p>
             </div>
         </section>
 
         <section class="panel">
-            <div class="panel-title">
-                <h2>Estado</h2>
-                <span>@(Sweep.LastUpdatedAt?.ToLocalTime().ToString("HH:mm:ss", Inv) ?? "sin leer")</span>
+            <header class="panel-header">
+                <h2>Curvas</h2>
+                <span class="panel-meta">@(Sweep.SavedCurves.Count + (Sweep.Points.Count > 0 ? 1 : 0)) en memoria</span>
+            </header>
+            <div class="panel-body">
+                <div class="actions">
+                    <input type="text" style="flex:1;min-width:0" placeholder="Nombre (p. ej. agua 150 ml)" @bind="_saveLabel" aria-label="Nombre de la curva a guardar" />
+                    <button class="primary" @onclick="SaveCurrent" disabled="@(Sweep.Points.Count == 0)">Guardar actual</button>
+                </div>
+                <div class="actions" style="margin-top:8px">
+                    <label class="file-button">
+                        Importar CSV…
+                        <InputFile OnChange="ImportAsync" accept=".csv" multiple />
+                    </label>
+                    <span class="spacer"></span>
+                    @if (Sweep.TareCurve is not null)
+                    {
+                        <button class="link" @onclick="() => SetTare(null)">Quitar tara</button>
+                    }
+                </div>
             </div>
-            <div class="kpi-grid">
-                <div class="kpi kpi-wide"><span>Estado</span><strong class="state-chip @StateChipClass">@StateText</strong></div>
-                <div class="kpi"><span>Puntos</span><strong>@Sweep.Points.Count<small> / @(Sweep.Status?.PointCount.ToString() ?? "-")</small></strong></div>
-                <div class="kpi"><span>Objetivo</span><strong>@(Sweep.Status?.TargetRpm.ToString() ?? "-") <small>rpm</small></strong></div>
-                <div class="kpi"><span>I bus reposo</span><strong>@IdleCurrentText <small>mA</small></strong></div>
-                <div class="kpi"><span>Tiempo</span><strong>@ElapsedText <small>s</small></strong></div>
-                <div class="kpi"><span>Velocidad</span><strong>@(Snapshot.Status?.ActualSpeedRpm.ToString() ?? "-") <small>rpm</small></strong></div>
-                <div class="kpi"><span>Duty</span><strong>@(Snapshot.Status?.DutyPercent?.ToString("0.0", Inv) ?? "-") <small>%</small></strong></div>
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr><th class="center">Ver</th><th>Curva</th><th class="num">Pts</th><th class="center">Tara</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td class="center"><input type="checkbox" checked="@S.ShowCurrent" @onchange="ToggleCurrent" aria-label="Mostrar la curva actual" /></td>
+                            <td><i class="swatch" style="background:@PlotColors.At(0)"></i> Actual (MCU)<span class="cell-sub">barrido en curso o último</span></td>
+                            <td class="num">@Sweep.Points.Count</td>
+                            <td class="center">–</td>
+                            <td class="row-actions">
+                                <button class="sm ghost" @onclick="ExportCurrentAsync" disabled="@(Sweep.Points.Count == 0)" title="Exportar CSV">CSV</button>
+                                <button class="sm ghost" @onclick="ClearPoints" disabled="@(Sweep.Points.Count == 0 || Sweep.Active)" title="Borrar los puntos del host">Limpiar</button>
+                            </td>
+                        </tr>
+                        @for (int i = 0; i < Sweep.SavedCurves.Count; i++)
+                        {
+                            SavedLoadCurve curve = Sweep.SavedCurves[i];
+                            string color = PlotColors.At(i + 1);
+                            <tr>
+                                <td class="center"><input type="checkbox" checked="@(!S.HiddenCurves.Contains(curve.Id))" @onchange="_ => ToggleSaved(curve.Id)" aria-label="Mostrar @curve.Label" /></td>
+                                <td><i class="swatch" style="background:@color"></i> @curve.Label<span class="cell-sub">@curve.Source · @curve.CreatedAt.ToLocalTime().ToString("HH:mm", Inv)</span></td>
+                                <td class="num">@curve.Points.Count</td>
+                                <td class="center"><input type="radio" name="tare" checked="@(Sweep.TareCurveId == curve.Id)" @onchange="_ => SetTare(curve.Id)" aria-label="Usar @curve.Label como tara" /></td>
+                                <td class="row-actions">
+                                    <button class="sm ghost" @onclick="() => ExportSavedAsync(curve)" title="Exportar CSV">CSV</button>
+                                    <button class="sm ghost" @onclick="() => RemoveSaved(curve.Id)" title="Quitar de la lista">Quitar</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
             </div>
-            @if (!string.IsNullOrWhiteSpace(Sweep.LastError))
-            {
-                <p class="result error">@Sweep.LastError</p>
-            }
+            <div class="panel-body">
+                <p class="form-hint" style="margin:0">
+                    @if (Sweep.TareCurve is not null)
+                    {
+                        <span>Tara: <strong>@Sweep.TareCurve.Label</strong>.</span>
+                    }
+                    else
+                    {
+                        <span>Marcá una curva guardada como tara para restarla o para ver la corriente de carga.</span>
+                    }
+                </p>
+            </div>
         </section>
     </div>
 
     <section class="panel">
-        <div class="panel-title">
-            <h2>Curvas</h2>
-            <div class="curve-toolbar">
-                <input class="curve-name" type="text" placeholder="Nombre (p. ej. agua 150 ml)" @bind="_saveLabel" />
-                <button class="primary" @onclick="SaveCurrent" disabled="@(Sweep.Points.Count == 0)">Guardar curva actual</button>
-                <label class="file-button">
-                    Importar CSV
-                    <InputFile OnChange="ImportAsync" accept=".csv" multiple />
-                </label>
-            </div>
-        </div>
-        <table class="curves-table">
-            <thead>
-                <tr><th>Ver</th><th></th><th>Curva</th><th>Origen</th><th>Puntos</th><th>Tara</th><th></th></tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <td><input type="checkbox" checked="@_showCurrent" @onchange="ToggleCurrent" /></td>
-                    <td><i class="swatch" style="background:@Palette[0]"></i></td>
-                    <td>Actual (MCU)</td>
-                    <td>barrido en curso / ultimo</td>
-                    <td>@Sweep.Points.Count</td>
-                    <td>-</td>
-                    <td class="row-actions">
-                        <button class="ghost" @onclick="ExportCurrentAsync" disabled="@(Sweep.Points.Count == 0)">CSV</button>
-                        <button class="ghost" @onclick="ClearPoints" disabled="@(Sweep.Points.Count == 0 || Sweep.Active)">Limpiar</button>
-                    </td>
-                </tr>
-                @for (int i = 0; i < Sweep.SavedCurves.Count; i++)
-                {
-                    SavedLoadCurve curve = Sweep.SavedCurves[i];
-                    string color = ColorFor(i + 1);
-                    <tr>
-                        <td><input type="checkbox" checked="@(!_hidden.Contains(curve.Id))" @onchange="_ => ToggleSaved(curve.Id)" /></td>
-                        <td><i class="swatch" style="background:@color"></i></td>
-                        <td>@curve.Label</td>
-                        <td>@curve.Source · @curve.CreatedAt.ToLocalTime().ToString("HH:mm", Inv)</td>
-                        <td>@curve.Points.Count</td>
-                        <td><input type="radio" name="tare" checked="@(Sweep.TareCurveId == curve.Id)" @onchange="_ => SetTare(curve.Id)" /></td>
-                        <td class="row-actions">
-                            <button class="ghost" @onclick="() => ExportSavedAsync(curve)">CSV</button>
-                            <button class="ghost" @onclick="() => RemoveSaved(curve.Id)">Quitar</button>
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-        @if (Sweep.TareCurve is not null)
-        {
-            <p class="hint">Tara: <strong>@Sweep.TareCurve.Label</strong>. <button class="link" @onclick="() => SetTare(null)">Sin tara</button></p>
-        }
-        else
-        {
-            <p class="hint">Marca una curva guardada como tara para restarla o para ver la corriente de carga.</p>
-        }
-    </section>
-
-    <section class="panel">
-        <div class="panel-title">
-            <h2>Grafico</h2>
-            <div class="curve-toolbar">
-                <label>
-                    Eje Y
-                    <select @bind="_metric" @bind:after="RebuildCurves">
-                        <option value="@LoadCurveMetric.BusCurrent">I bus [mA]</option>
-                        <option value="@LoadCurveMetric.Duty">Duty [%]</option>
-                        <option value="@LoadCurveMetric.BusPower">Potencia bus [W]</option>
-                        <option value="@LoadCurveMetric.RpmStd">Dispersion de velocidad [rpm]</option>
-                        <option value="@LoadCurveMetric.LoadCurrentVsTare" disabled="@(Sweep.TareCurve is null)">Corriente de carga vs tara [mA]</option>
-                    </select>
-                </label>
-                <label class="checkbox">
-                    <input type="checkbox" @bind="_subtractTare" @bind:after="RebuildCurves" disabled="@(Sweep.TareCurve is null || LoadCurveAnalysis.NeedsTare(_metric))" />
-                    Restar tara
-                </label>
-            </div>
-        </div>
-        <div class="curve-legend">
-            @foreach (Series series in _series)
-            {
-                <span><i class="legend-line" style="border-top-color:@series.Color"></i>@series.Label</span>
-            }
-        </div>
-        <svg class="curve-plot" viewBox="0 0 @PlotWidth @PlotHeight" role="img" aria-label="Curvas de carga">
-            <rect x="@MarginLeft" y="@MarginTop" width="@InnerWidth" height="@InnerHeight" class="plot-area" />
-            @foreach (double tick in _xTicks)
-            {
-                <line x1="@F(MapX(tick))" x2="@F(MapX(tick))" y1="@MarginTop" y2="@(MarginTop + InnerHeight)" class="grid" />
-                @SvgText(MapX(tick), MarginTop + InnerHeight + 16, "middle", tick.ToString("0", Inv))
-            }
-            @foreach (double tick in _yTicks)
-            {
-                <line x1="@MarginLeft" x2="@(MarginLeft + InnerWidth)" y1="@F(MapY(tick))" y2="@F(MapY(tick))" class="grid" />
-                @SvgText(MarginLeft - 6, MapY(tick) + 4, "end", FormatTick(tick))
-            }
-            @if (_yMin < 0 && _yMax > 0)
-            {
-                <line x1="@MarginLeft" x2="@(MarginLeft + InnerWidth)" y1="@F(MapY(0))" y2="@F(MapY(0))" class="zero" />
-            }
-            @foreach (Series series in _series)
-            {
-                @if (series.Points.Count > 1)
-                {
-                    <polyline points="@Polyline(series.Points)" class="series" style="stroke:@series.Color" />
-                }
-                @foreach (LoadCurvePoint point in series.Points)
-                {
-                    <circle cx="@F(MapX(point.Rpm))" cy="@F(MapY(point.Value))" r="3" style="fill:@series.Color" />
-                }
-            }
-            <text x="@(MarginLeft + InnerWidth / 2)" y="@(PlotHeight - 4)" class="axis-title" text-anchor="middle">Velocidad media [rpm]</text>
-            <text x="12" y="@(MarginTop + InnerHeight / 2)" class="axis-title" text-anchor="middle" transform="rotate(-90 12 @(MarginTop + InnerHeight / 2))">@YAxisTitle</text>
-        </svg>
-        <p class="hint">@MetricHint</p>
-    </section>
-
-    <section class="panel">
-        <div class="panel-title">
+        <header class="panel-header">
             <h2>Puntos de la curva actual</h2>
-            <span>flags: 1 sin INA · 2 INA parcial · 4 duty saturado</span>
-        </div>
-        <div class="points-table-wrap">
-            <table class="points-table">
+            <span class="panel-meta">flags: 1 sin INA219 · 2 INA219 parcial · 4 duty saturado</span>
+        </header>
+        <div class="table-wrap scroll">
+            <table class="data-table">
                 <thead>
                     <tr>
-                        <th>#</th><th>Ref rpm</th><th>rpm</th><th>σ rpm</th><th>Duty %</th><th>σ duty %</th><th>V bus</th>
-                        <th>I bus mA</th><th>σ I mA</th><th>P W</th><th>Flags</th>
+                        <th class="num">#</th><th class="num">Ref [rpm]</th><th class="num">n [rpm]</th><th class="num">σ n [rpm]</th>
+                        <th class="num">Duty [%]</th><th class="num">σ duty [%]</th><th class="num">V bus [V]</th>
+                        <th class="num">I bus [mA]</th><th class="num">σ I [mA]</th><th class="num">P [W]</th><th class="num">Flags</th>
                     </tr>
                 </thead>
                 <tbody>
+                    @if (Sweep.Points.Count == 0)
+                    {
+                        <tr><td colspan="11" class="center" style="color:var(--text-muted);padding:16px">Sin puntos.</td></tr>
+                    }
                     @foreach (LoadSweepPoint point in Sweep.Points)
                     {
                         <tr class="@(point.Flags == LoadPointFlags.None ? null : "flagged")">
-                            <td>@point.Index</td>
-                            <td>@point.ReferenceRpm</td>
-                            <td>@point.RpmMean</td>
-                            <td>@point.RpmStd</td>
-                            <td>@point.DutyPercent.ToString("0.00", Inv)</td>
-                            <td>@point.DutyStdPercent.ToString("0.00", Inv)</td>
-                            <td>@(point.HasPower ? point.BusVolts.ToString("0.00", Inv) : "-")</td>
-                            <td>@(point.HasPower ? point.BusCurrentMa.ToString("0.0", Inv) : "-")</td>
-                            <td>@(point.HasPower ? point.BusCurrentStdMa.ToString("0.0", Inv) : "-")</td>
-                            <td>@(point.HasPower ? point.BusPowerWatts.ToString("0.000", Inv) : "-")</td>
-                            <td>@((byte)point.Flags)</td>
+                            <td class="num">@point.Index</td>
+                            <td class="num">@point.ReferenceRpm</td>
+                            <td class="num">@point.RpmMean</td>
+                            <td class="num">@point.RpmStd</td>
+                            <td class="num">@point.DutyPercent.ToString("0.00", Inv)</td>
+                            <td class="num">@point.DutyStdPercent.ToString("0.00", Inv)</td>
+                            <td class="num">@(point.HasPower ? point.BusVolts.ToString("0.00", Inv) : "-")</td>
+                            <td class="num">@(point.HasPower ? point.BusCurrentMa.ToString("0.0", Inv) : "-")</td>
+                            <td class="num">@(point.HasPower ? point.BusCurrentStdMa.ToString("0.0", Inv) : "-")</td>
+                            <td class="num">@(point.HasPower ? point.BusPowerWatts.ToString("0.000", Inv) : "-")</td>
+                            <td class="num">@((byte)point.Flags)</td>
                         </tr>
                     }
                 </tbody>
@@ -249,41 +253,16 @@
 
 @code {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
-    private static readonly string[] Palette =
-        ["#4f9dff", "#f0b44c", "#3ccf8e", "#f2555f", "#b48cff", "#ff8a4c", "#5fd3d3", "#d4dce6"];
-    private const double PlotWidth = 760;
-    private const double PlotHeight = 340;
-    private const double MarginLeft = 64;
-    private const double MarginRight = 16;
-    private const double MarginTop = 14;
-    private const double MarginBottom = 40;
-    private const double InnerWidth = PlotWidth - MarginLeft - MarginRight;
-    private const double InnerHeight = PlotHeight - MarginTop - MarginBottom;
-
-    private sealed record Series(string Label, string Color, IReadOnlyList<LoadCurvePoint> Points);
 
     private BridgeSnapshot Snapshot { get; set; } = default!;
     private LoadSweepSnapshot Sweep => Snapshot.LoadSweep;
+    private LoadCurvesUiState S => Store.State.LoadCurves;
 
-    private LoadSweepMode _mode = LoadSweepMode.Staircase;
-    private int _startRpm = 1000;
-    private int _endRpm = 3000;
-    private int _stepOrRate = 250;
-    private int _settleMs = 1500;
-    private int _windowMs = 1000;
-    private bool _stopAtEnd = true;
-
-    private LoadCurveMetric _metric = LoadCurveMetric.BusCurrent;
-    private bool _subtractTare;
-    private bool _showCurrent = true;
-    private readonly HashSet<Guid> _hidden = new();
+    private XYPlot? _plot;
     private string? _saveLabel;
-    private List<Series> _series = new();
-    private double[] _xTicks = Array.Empty<double>();
-    private double[] _yTicks = Array.Empty<double>();
-    private double _xMin, _xMax = 1, _yMin, _yMax = 1;
+    private IReadOnlyList<PlotSeries> _series = Array.Empty<PlotSeries>();
 
-    private string _result = "Listo.";
+    private string? _result;
     private bool _isBusy;
     private bool _disposed;
     private IJSObjectReference? _module;
@@ -306,7 +285,7 @@
         }
         : "Sin datos";
 
-    private string StateChipClass => Sweep.Status?.State switch
+    private string StatePillClass => Sweep.Status?.State switch
     {
         LoadSweepState.Done => "ok",
         LoadSweepState.Aborted => "bad",
@@ -322,51 +301,59 @@
         ? (status.ElapsedMs / 1000.0).ToString("0.0", Inv)
         : "-";
 
-    private bool Subtracting => _subtractTare && Sweep.TareCurve is not null && !LoadCurveAnalysis.NeedsTare(_metric);
+    private bool Subtracting => S.SubtractTare && Sweep.TareCurve is not null && !LoadCurveAnalysis.NeedsTare(S.Metric);
 
     private string YAxisTitle =>
-        $"{(Subtracting ? "Δ " : string.Empty)}{MetricName(_metric)} [{LoadCurveAnalysis.Unit(_metric)}]";
+        $"{(Subtracting ? "Δ " : string.Empty)}{MetricName(S.Metric)} [{LoadCurveAnalysis.Unit(S.Metric)}]";
 
-    private string MetricHint => _metric switch
+    private string MetricSymbol => S.Metric switch
+    {
+        LoadCurveMetric.Duty => "d",
+        LoadCurveMetric.BusPower => "P",
+        LoadCurveMetric.RpmStd => "σ",
+        _ => "I"
+    };
+
+    private string MetricHint => S.Metric switch
     {
         LoadCurveMetric.LoadCurrentVsTare =>
             "Corriente de carga = (I bus − I bus de la tara a la misma rpm) / duty. El consumo propio de la placa se cancela en la resta; dividir por el duty da la corriente extra en los bobinados, proporcional al torque extra.",
         LoadCurveMetric.RpmStd =>
-            "La dispersion de velocidad sube cuando la pildora patina o se desengancha (el iman le da tirones).",
+            "La dispersión de velocidad sube cuando la píldora patina o se desengancha (el imán le da tirones).",
         LoadCurveMetric.Duty =>
             "El duty crece casi lineal con la velocidad por la BEMF; la carga aparece como una diferencia chica entre curvas.",
         _ => Subtracting
             ? "Diferencia contra la tara a igual velocidad (interpolada; fuera del rango de la tara no se dibuja)."
-            : "Valores medidos promediados por ventana."
+            : "Valores medidos, promediados por ventana."
     };
 
     private string PlanText
     {
         get
         {
-            int span = Math.Abs(_endRpm - _startRpm);
-            if (_mode == LoadSweepMode.Staircase)
+            int span = Math.Abs(S.EndRpm - S.StartRpm);
+            if (S.Mode == LoadSweepMode.Staircase)
             {
-                if (_stepOrRate <= 0) return "Defini un escalon mayor a cero.";
-                int steps = (span + _stepOrRate - 1) / _stepOrRate + 1;
-                double seconds = steps * (_settleMs + _windowMs) / 1000.0;
-                return $"{steps} escalones · ~{seconds.ToString("0", Inv)} s sin contar el arranque ni la rampa entre escalones (limite 128).";
+                if (S.StepOrRate <= 0) return "Definí un escalón mayor a cero.";
+                int steps = (span + S.StepOrRate - 1) / S.StepOrRate + 1;
+                double seconds = steps * (S.SettleMs + S.WindowMs) / 1000.0;
+                return $"{steps} escalones · ~{seconds.ToString("0", Inv)} s sin contar el arranque ni la rampa entre escalones (máximo 128 puntos).";
             }
 
-            if (_stepOrRate <= 0 || span == 0) return "Defini una pendiente y rpm inicial/final distintas.";
-            double rampSeconds = span / (double)_stepOrRate;
-            int points = (int)(rampSeconds * 1000 / Math.Max(1, _windowMs)) + 1;
-            return $"Rampa de {rampSeconds.ToString("0.0", Inv)} s · ~{points} puntos de {_windowMs} ms (limite 128).";
+            if (S.StepOrRate <= 0 || span == 0) return "Definí una pendiente y velocidades inicial y final distintas.";
+            double rampSeconds = span / (double)S.StepOrRate;
+            int points = (int)(rampSeconds * 1000 / Math.Max(1, S.WindowMs)) + 1;
+            return $"Rampa de {rampSeconds.ToString("0.0", Inv)} s · ~{points} puntos de {S.WindowMs} ms (máximo 128).";
         }
     }
 
     protected override void OnInitialized()
     {
         Snapshot = Bridge.Snapshot;
-        if (Snapshot.ActiveSpeedLimits is { } limits)
+        if (Snapshot.ActiveSpeedLimits is { } limits && limits.MinRpm <= limits.MaxRpm)
         {
-            _startRpm = Math.Max(_startRpm, limits.MinRpm);
-            _endRpm = Math.Min(_endRpm, limits.MaxRpm);
+            S.StartRpm = Math.Clamp(S.StartRpm, limits.MinRpm, limits.MaxRpm);
+            S.EndRpm = Math.Clamp(S.EndRpm, limits.MinRpm, limits.MaxRpm);
         }
         RebuildCurves();
     }
@@ -392,16 +379,22 @@
         });
     }
 
+    private void PlotOptionChanged()
+    {
+        Store.Save();
+        RebuildCurves();
+    }
+
     private async Task StartAsync() => await BusyAsync(async () =>
     {
         var request = new LoadSweepRequest(
-            _mode,
-            ClampUShort(_startRpm),
-            ClampUShort(_endRpm),
-            ClampUShort(_stepOrRate),
-            ClampUShort(_settleMs),
-            ClampUShort(_windowMs),
-            _stopAtEnd ? LoadSweepOptions.StopAtEnd : LoadSweepOptions.None);
+            S.Mode,
+            ClampUShort(S.StartRpm),
+            ClampUShort(S.EndRpm),
+            ClampUShort(S.StepOrRate),
+            ClampUShort(S.SettleMs),
+            ClampUShort(S.WindowMs),
+            S.StopAtEnd ? LoadSweepOptions.StopAtEnd : LoadSweepOptions.None);
         CommandResult result = await Bridge.StartLoadSweepAsync(request);
         _result = result.Message;
     });
@@ -439,13 +432,14 @@
 
     private void ToggleCurrent(ChangeEventArgs args)
     {
-        _showCurrent = args.Value is true;
+        S.ShowCurrent = args.Value is true;
+        Store.Save();
         RebuildCurves();
     }
 
     private void ToggleSaved(Guid id)
     {
-        if (!_hidden.Add(id)) _hidden.Remove(id);
+        if (!S.HiddenCurves.Add(id)) S.HiddenCurves.Remove(id);
         RebuildCurves();
     }
 
@@ -454,8 +448,9 @@
         Bridge.SetLoadCurveTare(id);
         if (id is null)
         {
-            _subtractTare = false;
-            if (LoadCurveAnalysis.NeedsTare(_metric)) _metric = LoadCurveMetric.BusCurrent;
+            S.SubtractTare = false;
+            if (LoadCurveAnalysis.NeedsTare(S.Metric)) S.Metric = LoadCurveMetric.BusCurrent;
+            Store.Save();
         }
         _result = id is null ? "Sin tara." : "Tara actualizada.";
     }
@@ -463,7 +458,7 @@
     private void RemoveSaved(Guid id)
     {
         Bridge.RemoveSavedLoadCurve(id);
-        _hidden.Remove(id);
+        S.HiddenCurves.Remove(id);
     }
 
     private void ClearPoints()
@@ -484,6 +479,20 @@
         if (csv is null) return;
         string safe = string.Concat(curve.Label.Select(c => char.IsLetterOrDigit(c) ? c : '-'));
         await DownloadAsync($"curva-{safe}.csv", csv);
+    }
+
+    private async Task ExportPngAsync(bool copy)
+    {
+        if (_plot is null) return;
+        try
+        {
+            await _plot.ExportPngAsync($"curvas-{DateTime.Now:yyyyMMdd-HHmmss}.png", copy);
+            _result = copy ? "Figura copiada al portapapeles." : "Figura exportada.";
+        }
+        catch (JSException ex)
+        {
+            _result = $"No se pudo exportar la figura: {ex.Message}";
+        }
     }
 
     private async Task DownloadAsync(string fileName, string csv)
@@ -511,106 +520,60 @@
         }
     }
 
-    private static string ColorFor(int index) => Palette[index % Palette.Length];
-
     private void RebuildCurves()
     {
         if (Snapshot is null) return;
         SavedLoadCurve? tare = Sweep.TareCurve;
-        if (LoadCurveAnalysis.NeedsTare(_metric) && tare is null)
+        if (LoadCurveAnalysis.NeedsTare(S.Metric) && tare is null)
         {
-            _metric = LoadCurveMetric.BusCurrent;
+            S.Metric = LoadCurveMetric.BusCurrent;
         }
 
-        bool relative = LoadCurveAnalysis.NeedsTare(_metric) || Subtracting;
-        var candidates = new List<(string Label, string Color, IReadOnlyList<LoadSweepPoint> Points, Guid? Id)>();
-        if (_showCurrent && Sweep.Points.Count > 0)
+        bool relative = LoadCurveAnalysis.NeedsTare(S.Metric) || Subtracting;
+        var candidates = new List<(string Label, string Color, IReadOnlyList<LoadSweepPoint> Points)>();
+        if (S.ShowCurrent && Sweep.Points.Count > 0)
         {
-            candidates.Add(("Actual (MCU)", ColorFor(0), Sweep.Points, null));
+            candidates.Add(("Actual (MCU)", PlotColors.At(0), Sweep.Points));
         }
         for (int i = 0; i < Sweep.SavedCurves.Count; i++)
         {
             SavedLoadCurve curve = Sweep.SavedCurves[i];
-            if (_hidden.Contains(curve.Id)) continue;
+            if (S.HiddenCurves.Contains(curve.Id)) continue;
             if (relative && curve.Id == tare?.Id) continue;
-            candidates.Add((curve.Label + (curve.Id == tare?.Id ? " (tara)" : string.Empty), ColorFor(i + 1), curve.Points, curve.Id));
+            candidates.Add((curve.Label + (curve.Id == tare?.Id ? " (tara)" : string.Empty), PlotColors.At(i + 1), curve.Points));
         }
 
         IReadOnlyList<LoadCurvePoint> tareCurve = tare is null
             ? Array.Empty<LoadCurvePoint>()
-            : LoadCurveAnalysis.Curve(tare.Points, _metric == LoadCurveMetric.LoadCurrentVsTare ? LoadCurveMetric.BusCurrent : _metric);
+            : LoadCurveAnalysis.Curve(tare.Points, S.Metric == LoadCurveMetric.LoadCurrentVsTare ? LoadCurveMetric.BusCurrent : S.Metric);
 
         _series = candidates
-            .Select(c => new Series(c.Label, c.Color, _metric switch
+            .Select(c => (c.Label, c.Color, Points: S.Metric switch
             {
                 LoadCurveMetric.LoadCurrentVsTare => LoadCurveAnalysis.LoadCurrentVsTare(c.Points, tare!.Points),
-                _ when Subtracting => LoadCurveAnalysis.Subtract(LoadCurveAnalysis.Curve(c.Points, _metric), tareCurve),
-                _ => LoadCurveAnalysis.Curve(c.Points, _metric)
+                _ when Subtracting => LoadCurveAnalysis.Subtract(LoadCurveAnalysis.Curve(c.Points, S.Metric), tareCurve),
+                _ => LoadCurveAnalysis.Curve(c.Points, S.Metric)
             }))
-            .Where(series => series.Points.Count > 0)
+            .Where(c => c.Points.Count > 0)
+            .Select(c => new PlotSeries(
+                c.Label,
+                c.Points.Select(p => new PlotPoint(p.Rpm, p.Value)).ToArray(),
+                c.Color,
+                Line: true,
+                Markers: true,
+                LineWidth: 1.6,
+                MarkerRadius: 3))
             .ToList();
-
-        LoadCurvePoint[] points = _series.SelectMany(series => series.Points).ToArray();
-        if (points.Length == 0)
-        {
-            (_xMin, _xMax, _yMin, _yMax) = (0, 1000, 0, 1);
-        }
-        else
-        {
-            _xMin = points.Min(p => p.Rpm);
-            _xMax = points.Max(p => p.Rpm);
-            _yMin = Math.Min(0, points.Min(p => p.Value));
-            _yMax = Math.Max(0, points.Max(p => p.Value));
-            if (_xMax - _xMin < 1) { _xMin -= 50; _xMax += 50; }
-            if (_yMax - _yMin < 1e-6) { _yMax = _yMin + 1; }
-            double pad = (_yMax - _yMin) * 0.08;
-            _yMax += pad;
-            if (_yMin < 0) _yMin -= pad;
-        }
-
-        _xTicks = Ticks(_xMin, _xMax);
-        _yTicks = Ticks(_yMin, _yMax);
     }
-
-    private static double[] Ticks(double min, double max)
-    {
-        double span = max - min;
-        double rough = span / 5;
-        double magnitude = Math.Pow(10, Math.Floor(Math.Log10(rough)));
-        double step = new[] { 1, 2, 2.5, 5, 10 }.Select(f => f * magnitude).First(s => s >= rough);
-        double first = Math.Ceiling(min / step) * step;
-        var ticks = new List<double>();
-        for (double tick = first; tick <= max + step * 1e-9; tick += step)
-        {
-            ticks.Add(Math.Round(tick, 9));
-        }
-        return ticks.ToArray();
-    }
-
-    private double MapX(double rpm) => MarginLeft + (rpm - _xMin) / (_xMax - _xMin) * InnerWidth;
-    private double MapY(double value) => MarginTop + (1 - (value - _yMin) / (_yMax - _yMin)) * InnerHeight;
-
-    private string Polyline(IReadOnlyList<LoadCurvePoint> points) =>
-        string.Join(' ', points.Select(p => $"{F(MapX(p.Rpm))},{F(MapY(p.Value))}"));
-
-    private static string F(double value) => value.ToString("0.##", Inv);
-
-    // Razor reserves <text> inside code blocks, so tick labels are emitted as markup.
-    private static MarkupString SvgText(double x, double y, string anchor, string label) =>
-        new($"<text x=\"{F(x)}\" y=\"{F(y)}\" class=\"tick\" text-anchor=\"{anchor}\">{System.Net.WebUtility.HtmlEncode(label)}</text>");
-
-    private string FormatTick(double value) => _metric == LoadCurveMetric.BusPower
-        ? value.ToString("0.##", Inv)
-        : value.ToString("0.#", Inv);
 
     private static ushort ClampUShort(int value) => (ushort)Math.Clamp(value, 0, ushort.MaxValue);
 
     private static string MetricName(LoadCurveMetric metric) => metric switch
     {
-        LoadCurveMetric.BusCurrent => "I bus",
+        LoadCurveMetric.BusCurrent => "Corriente de bus",
         LoadCurveMetric.Duty => "Duty",
-        LoadCurveMetric.BusPower => "P bus",
-        LoadCurveMetric.RpmStd => "σ rpm",
+        LoadCurveMetric.BusPower => "Potencia de bus",
+        LoadCurveMetric.RpmStd => "Dispersión de velocidad",
         LoadCurveMetric.LoadCurrentVsTare => "Corriente de carga",
         _ => metric.ToString()
     };

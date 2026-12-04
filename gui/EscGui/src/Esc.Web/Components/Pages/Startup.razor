@@ -2,59 +2,118 @@
 @implements IDisposable
 @inject EscBridgeService Bridge
 
-<PageTitle>Configuracion de arranque</PageTitle>
+<PageTitle>ESC · Arranque</PageTitle>
 
-<main class="dashboard startup-page">
-    <section class="topbar">
-        <div>
-            <p class="eyebrow">Rampa SPWM previa a six-step</p>
-            <h1>Configuracion de arranque</h1>
+<main class="page startup-page">
+    <header class="page-header">
+        <div class="page-title">
+            <h1>Perfil de arranque</h1>
+            <p>Rampa SPWM en lazo abierto previa a la conmutación six-step con detección de cruce por cero.</p>
         </div>
-        <div class="topbar-actions">
-            <button @onclick="RefreshAsync" disabled="@(_isBusy || !IsConnected)">Leer desde MCU</button>
-            <div class="connection-state @(_snapshot.State.ToString().ToLowerInvariant())">
-                <span>Estado</span>
-                <strong>@(_snapshot.Status?.AppStateName ?? _snapshot.State.ToString())</strong>
+        <div class="page-header-aside">
+            <span class="page-message" role="status" aria-live="polite" title="@_result">@_result</span>
+            <span class="pill @(CanEdit ? "ok" : null)">@(IsConnected ? _snapshot.Status?.AppStateName ?? "Conectado" : "Sin conexión")</span>
+        </div>
+    </header>
+
+    <p class="page-note">Los cambios se aplican en RAM y se usan en el próximo RUN. «Guardar en flash» persiste toda la configuración activa del MCU. @EditHint</p>
+
+    <div class="grid-main-side">
+        <section class="panel">
+            <header class="panel-header">
+                <div class="panel-heading">
+                    <h2>Parámetros</h2>
+                    <span>interpolación lineal entre valores inicial y final</span>
+                </div>
+                <div class="panel-tools">
+                    <button class="sm" @onclick="RefreshAsync" disabled="@(_isBusy || !IsConnected)">Leer del MCU</button>
+                </div>
+            </header>
+            <div class="panel-body flush">
+                <div class="table-wrap">
+                    <table class="data-table startup-table">
+                        <thead>
+                            <tr>
+                                <th>Parámetro</th>
+                                <th class="num">Activo en MCU</th>
+                                <th class="num">Nuevo valor</th>
+                                <th class="num">Rango</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (StartupControl control in Controls)
+                            {
+                                bool dirty = _dirty.Contains(control.Parameter);
+                                <tr class="@(dirty ? "dirty" : null)">
+                                    <td><label for="@control.Id">@control.Label</label></td>
+                                    <td class="num">@ActiveText(control)</td>
+                                    <td class="num">
+                                        <span class="input-unit">
+                                            <input id="@control.Id"
+                                                   type="number"
+                                                   min="@FormatInvariant(control.Min)"
+                                                   max="@FormatInvariant(control.Max)"
+                                                   step="@FormatInvariant(control.Step)"
+                                                   value="@FormatValue(control.Parameter)"
+                                                   @onchange="args => UpdateValue(control, args)"
+                                                   disabled="@(!CanEdit)" />
+                                            <span class="unit">@control.Unit</span>
+                                        </span>
+                                    </td>
+                                    <td class="num range-cell">@FormatInvariant(control.Min) – @FormatInvariant(control.Max) @control.Unit</td>
+                                    <td class="row-actions">
+                                        <button class="link" @onclick="() => ResetAsync(control)" disabled="@(!CanEdit)" title="Restaurar el valor por defecto en RAM">Por defecto</button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
             </div>
-        </div>
-    </section>
+            <footer class="panel-footer">
+                <button class="primary" @onclick="ApplyAllAsync" disabled="@(!CanEdit || _dirty.Count == 0)">Aplicar en RAM</button>
+                <button @onclick="DiscardChanges" disabled="@(_isBusy || _dirty.Count == 0)">Descartar cambios</button>
+                <span class="spacer"></span>
+                @if (_dirty.Count > 0)
+                {
+                    <span class="form-hint text-warn" style="margin:0">@_dirty.Count sin aplicar</span>
+                }
+                <button class="save-button" @onclick="SaveAsync" disabled="@(!CanEdit)">Guardar en flash</button>
+            </footer>
+        </section>
 
-    <section class="startup-summary">
-        <p>Los cambios se aplican primero en RAM y se usan en el proximo RUN. Guardar en flash es una accion separada.</p>
-        <span>@EditHint</span>
-    </section>
-
-    <section class="panel">
-        <div class="panel-title">
-            <h2>Perfil fisico</h2>
-            <span>Interpolacion lineal</span>
-        </div>
-        <div class="startup-controls">
-            @foreach (StartupControl control in Controls)
-            {
-                <article class="startup-control">
-                    <div class="startup-control-heading">
-                        <label for="@control.Id">@control.Label</label>
-                        <span>@control.Unit</span>
-                    </div>
-                    <input id="@control.Id"
-                           type="number"
-                           min="@FormatInvariant(control.Min)"
-                           max="@FormatInvariant(control.Max)"
-                           step="@FormatInvariant(control.Step)"
-                           value="@FormatValue(control.Parameter)"
-                           @onchange="args => UpdateValue(control, args)"
-                           disabled="@(!CanEdit)" />
-                    <div class="startup-actions">
-                        <button class="primary" @onclick="() => ApplyAsync(control)" disabled="@(!CanEdit)">Aplicar en RAM</button>
-                        <button @onclick="() => ResetAsync(control)" disabled="@(!CanEdit)">Restaurar</button>
-                        <button class="save-button" @onclick="() => SaveAsync(control)" disabled="@(!CanEdit)">Guardar en flash</button>
-                    </div>
-                </article>
-            }
-        </div>
-        <p class="result">@_result</p>
-    </section>
+        <section class="panel">
+            <header class="panel-header">
+                <div class="panel-heading">
+                    <h2>Perfil</h2>
+                    <span>continuo: nuevo valor · discontinuo: activo</span>
+                </div>
+            </header>
+            <div class="panel-body startup-preview">
+                <XYPlot Series="_amplitudeSeries"
+                        Height="190"
+                        TightX="true"
+                        IncludeZeroY="true"
+                        XTitle="Tiempo [s]"
+                        YTitle="Amplitud [%]"
+                        XSymbol="t" XUnit="s"
+                        YSymbol="A" YUnit="%"
+                        EmptyMessage="Leé el perfil desde el MCU"
+                        AriaLabel="Amplitud de modulación durante el arranque" />
+                <XYPlot Series="_frequencySeries"
+                        Height="190"
+                        TightX="true"
+                        IncludeZeroY="true"
+                        XTitle="Tiempo [s]"
+                        YTitle="Frecuencia eléctrica [Hz]"
+                        XSymbol="t" XUnit="s"
+                        YSymbol="f" YUnit="Hz"
+                        EmptyMessage="Leé el perfil desde el MCU"
+                        AriaLabel="Frecuencia eléctrica durante el arranque" />
+            </div>
+        </section>
+    </div>
 </main>
 
 @code {
@@ -62,30 +121,33 @@
     [
         new("startup-amplitude-initial", "Amplitud inicial", ConfigParam.StartupInitialAmplitude, 0, 100, 1, "%"),
         new("startup-amplitude-final", "Amplitud final", ConfigParam.StartupFinalAmplitude, 0, 100, 1, "%"),
-        new("startup-frequency-initial", "Frecuencia electrica inicial", ConfigParam.StartupInitialFrequency, 2, 10, 0.1, "Hz"),
-        new("startup-frequency-final", "Frecuencia electrica final", ConfigParam.StartupFinalFrequency, 2, 10, 0.1, "Hz"),
-        new("startup-duration", "Duracion total", ConfigParam.StartupDuration, 0.5, 10, 0.1, "s")
+        new("startup-frequency-initial", "Frecuencia eléctrica inicial", ConfigParam.StartupInitialFrequency, 2, 10, 0.1, "Hz"),
+        new("startup-frequency-final", "Frecuencia eléctrica final", ConfigParam.StartupFinalFrequency, 2, 10, 0.1, "Hz"),
+        new("startup-duration", "Duración total", ConfigParam.StartupDuration, 0.5, 10, 0.1, "s")
     ];
 
     private readonly Dictionary<ConfigParam, double> _values = new();
     private readonly HashSet<ConfigParam> _dirty = [];
     private BridgeSnapshot _snapshot = default!;
+    private IReadOnlyList<PlotSeries> _amplitudeSeries = Array.Empty<PlotSeries>();
+    private IReadOnlyList<PlotSeries> _frequencySeries = Array.Empty<PlotSeries>();
     private bool _isBusy;
     private bool _disposed;
-    private string _result = "Lee la configuracion activa o edita un parametro.";
+    private string _result = "Leé la configuración activa o editá un parámetro.";
 
     private bool IsConnected => _snapshot.State == DeviceConnectionState.Connected;
     private bool CanEdit => IsConnected && _snapshot.Mode == ControlMode.GuiControl && _snapshot.Status?.AppState == 0 && !_isBusy;
     private string EditHint => !IsConnected
-        ? "Conecta el ESC para leer y modificar el perfil."
+        ? "Conectá el ESC para leer y modificar el perfil."
         : _snapshot.Status?.AppState != 0
-            ? "Deten el motor: los parametros de arranque solo se modifican en IDLE."
-            : "Rangos: 0-100 %, 2-10 Hz electricos y 0.5-10 s.";
+            ? "Detené el motor: el perfil solo se modifica en IDLE."
+            : string.Empty;
 
     protected override void OnInitialized()
     {
         _snapshot = Bridge.Snapshot;
         LoadSnapshotValues();
+        BuildPreview();
         Bridge.SnapshotChanged += HandleSnapshotChanged;
     }
 
@@ -94,8 +156,10 @@
         _ = InvokeAsync(() =>
         {
             if (_disposed) return;
+            StartupConfiguration? previous = _snapshot.StartupConfiguration;
             _snapshot = Bridge.Snapshot;
             LoadSnapshotValues();
+            if (!Equals(previous, _snapshot.StartupConfiguration)) BuildPreview();
             StateHasChanged();
         });
     }
@@ -107,31 +171,61 @@
         _snapshot = Bridge.Snapshot;
         _dirty.Clear();
         LoadSnapshotValues();
-        _result = "Configuracion leida desde el MCU.";
+        BuildPreview();
+        _result = "Perfil leído desde el MCU.";
     });
 
-    private async Task ApplyAsync(StartupControl control) => await BusyAsync(async () =>
+    private async Task ApplyAllAsync() => await BusyAsync(async () =>
     {
-        CommandResult result = await Bridge.SetConfigAsync(control.Parameter, Value(control.Parameter));
-        _result = result.Success ? $"{control.Label} aplicado en RAM." : result.Message;
-        if (result.Success) _dirty.Remove(control.Parameter);
+        int applied = 0;
+        foreach (StartupControl control in Controls)
+        {
+            if (!_dirty.Contains(control.Parameter)) continue;
+            CommandResult result = await Bridge.SetConfigAsync(control.Parameter, Value(control.Parameter));
+            if (!result.Success)
+            {
+                _result = $"{control.Label}: {result.Message}";
+                _snapshot = Bridge.Snapshot;
+                BuildPreview();
+                return;
+            }
+            _dirty.Remove(control.Parameter);
+            applied++;
+        }
         _snapshot = Bridge.Snapshot;
+        LoadSnapshotValues();
+        BuildPreview();
+        _result = applied == 1 ? "1 parámetro aplicado en RAM." : $"{applied} parámetros aplicados en RAM.";
     });
 
     private async Task ResetAsync(StartupControl control) => await BusyAsync(async () =>
     {
         CommandResult result = await Bridge.ResetConfigAsync(control.Parameter);
-        _result = result.Success ? $"{control.Label} restaurado en RAM." : result.Message;
+        _result = result.Success ? $"{control.Label}: valor por defecto en RAM." : result.Message;
         if (result.Success) _dirty.Remove(control.Parameter);
         _snapshot = Bridge.Snapshot;
         LoadSnapshotValues();
+        BuildPreview();
     });
 
-    private async Task SaveAsync(StartupControl control) => await BusyAsync(async () =>
+    // SAVE_CONFIG persiste toda la configuracion activa en RAM, cualquiera sea el parametro.
+    private async Task SaveAsync() => await BusyAsync(async () =>
     {
-        CommandResult result = await Bridge.SaveConfigAsync(control.Parameter);
-        _result = result.Success ? "Configuracion activa persistida en flash." : result.Message;
+        CommandResult result = await Bridge.SaveConfigAsync(ConfigParam.StartupDuration);
+        _result = result.Success
+            ? _dirty.Count > 0
+                ? "Configuración activa guardada en flash (los cambios sin aplicar no se incluyeron)."
+                : "Configuración activa guardada en flash."
+            : result.Message;
     });
+
+    private void DiscardChanges()
+    {
+        _dirty.Clear();
+        LoadSnapshotValues();
+        BuildPreview();
+        _result = "Cambios descartados.";
+    }
 
     private void UpdateValue(StartupControl control, ChangeEventArgs args)
     {
@@ -142,6 +236,7 @@
                 out double value)) return;
         _values[control.Parameter] = Math.Clamp(value, control.Min, control.Max);
         _dirty.Add(control.Parameter);
+        BuildPreview();
     }
 
     private void LoadSnapshotValues()
@@ -159,8 +254,51 @@
         if (!_dirty.Contains(parameter)) _values[parameter] = value;
     }
 
+    private void BuildPreview()
+    {
+        if (_snapshot.StartupConfiguration is not { } active || _values.Count == 0)
+        {
+            _amplitudeSeries = Array.Empty<PlotSeries>();
+            _frequencySeries = Array.Empty<PlotSeries>();
+            return;
+        }
+
+        double duration = Value(ConfigParam.StartupDuration);
+        var amplitude = new List<PlotSeries>(2);
+        var frequency = new List<PlotSeries>(2);
+        if (_dirty.Count > 0)
+        {
+            amplitude.Add(Ramp("Activo", active.DurationSeconds, active.InitialAmplitudePercent, active.FinalAmplitudePercent, PlotColors.At(7), dashed: true));
+            frequency.Add(Ramp("Activo", active.DurationSeconds, active.InitialFrequencyHz, active.FinalFrequencyHz, PlotColors.At(7), dashed: true));
+        }
+        amplitude.Add(Ramp(_dirty.Count > 0 ? "Nuevo" : "Amplitud", duration,
+            Value(ConfigParam.StartupInitialAmplitude), Value(ConfigParam.StartupFinalAmplitude), PlotColors.At(0), dashed: false));
+        frequency.Add(Ramp(_dirty.Count > 0 ? "Nuevo" : "Frecuencia", duration,
+            Value(ConfigParam.StartupInitialFrequency), Value(ConfigParam.StartupFinalFrequency), PlotColors.At(1), dashed: false));
+        _amplitudeSeries = amplitude;
+        _frequencySeries = frequency;
+    }
+
+    private static PlotSeries Ramp(string label, double duration, double start, double end, string color, bool dashed) =>
+        new(label, [new PlotPoint(0, start), new PlotPoint(duration, end)], color, Line: true, Markers: !dashed, Dashed: dashed, LineWidth: 2);
+
+    private string ActiveText(StartupControl control)
+    {
+        if (_snapshot.StartupConfiguration is not { } c) return "-";
+        double value = control.Parameter switch
+        {
+            ConfigParam.StartupInitialAmplitude => c.InitialAmplitudePercent,
+            ConfigParam.StartupFinalAmplitude => c.FinalAmplitudePercent,
+            ConfigParam.StartupInitialFrequency => c.InitialFrequencyHz,
+            ConfigParam.StartupFinalFrequency => c.FinalFrequencyHz,
+            _ => c.DurationSeconds
+        };
+        return $"{FormatInvariant(Math.Round(value, 2))} {control.Unit}";
+    }
+
     private double Value(ConfigParam parameter) => _values.GetValueOrDefault(parameter);
-    private string FormatValue(ConfigParam parameter) => FormatInvariant(Value(parameter));
+    private string FormatValue(ConfigParam parameter) =>
+        _values.TryGetValue(parameter, out double value) ? FormatInvariant(value) : string.Empty;
     private static string FormatInvariant(double value) =>
         value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 

@@ -12,6 +12,7 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 builder.Services.AddEscBridge();
 builder.Services.AddSingleton<ModularControlProvider>();
+builder.Services.AddSingleton<UiStateStore>();
 
 var app = builder.Build();
 bool openBrowserOnStartup = builder.Configuration.GetValue(

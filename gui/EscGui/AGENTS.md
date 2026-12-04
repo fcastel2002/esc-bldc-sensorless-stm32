@@ -40,7 +40,9 @@
 ## UI And Control Notes
 
 - `TelemetryStore` keeps up to 2000 samples per variable.
-- The speed chart is manual SVG in `SpeedChart.razor`.
+- The speed chart is manual SVG in `SpeedChart.razor`; other XY figures use `Components/Plot/XYPlot.razor`.
+- Shared styles are global in `wwwroot/industrial.css`; scoped `.razor.css` does not reach other pages, so do not duplicate shared styles there.
+- Editable page values persist through `Services/UiStateStore` (`%LOCALAPPDATA%\EscGui\ui-state.json`, override `GuiState:Path`).
 - `ScottPlot.Blazor` is referenced but not used by the current chart.
 - `wwwroot/controls.json` is loaded once and cached by `ModularControlProvider`; restart the GUI after editing it.
 - Modular controls currently recognize `set_speed_rpm`, `set_config`, `reset_config`, `log_speed_start`, and `log_speed_stop`.
