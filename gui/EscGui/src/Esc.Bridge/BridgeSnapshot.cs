@@ -50,7 +50,8 @@ public sealed record StartupConfiguration(
     double FinalAmplitudePercent,
     double InitialFrequencyHz,
     double FinalFrequencyHz,
-    double DurationSeconds);
+    double DurationSeconds,
+    double HandoffDutyPercent);
 
 public sealed record SineDriveStatus(
     bool Active,

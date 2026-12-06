@@ -25,7 +25,7 @@ ESCparams        current_esc_params    = {0};
 void             set_default_esc_params()
 {
   memset(&current_esc_params, 0, sizeof(current_esc_params));
-  current_esc_params.signature     = ESC_PARAMS_SIGNATURE_V6;
+  current_esc_params.signature     = ESC_PARAMS_SIGNATURE_V7;
   current_esc_params.pwm_freq_hz   = ESC_DEFAULT_PWM_FREQ_HZ;
   current_esc_params.current_limit = ESC_DEFAULT_CURRENT_LIMIT;
   current_esc_params.temp_limit    = ESC_DEFAULT_TEMP_LIMIT;
@@ -50,7 +50,7 @@ void             set_default_esc_params()
   current_esc_params.zc_channel_w = ESC_DEFAULT_ZC_CHANNEL_W;
   current_esc_params.zc_reserved = 0U;
   current_esc_params.speed_ramp_rpm_s = ESC_DEFAULT_SPEED_RAMP_RPM_S;
-  current_esc_params.reserved_v6 = 0U;
+  current_esc_params.startup_handoff_duty_permille = ESC_DEFAULT_STARTUP_HANDOFF_DUTY_PERMILLE;
 
   current_esc_params.crc32 = compute_crc32(&current_esc_params);
 }
@@ -325,6 +325,20 @@ ConfigStatus set_speed_ramp(uint16_t rpm_per_s)
 uint16_t get_speed_ramp(void)
 {
   return current_esc_params.speed_ramp_rpm_s;
+}
+
+ConfigStatus set_startup_handoff_duty(uint16_t duty_permille)
+{
+  if (duty_permille < ESC_MIN_STARTUP_HANDOFF_DUTY_PERMILLE) return CONFIG_ERROR_UNDERLIMIT;
+  if (duty_permille > ESC_MAX_STARTUP_HANDOFF_DUTY_PERMILLE) return CONFIG_ERROR_OVERLIMIT;
+  current_esc_params.startup_handoff_duty_permille = duty_permille;
+  flash_config_parameter_changed();
+  return CONFIG_OK;
+}
+
+uint16_t get_startup_handoff_duty(void)
+{
+  return current_esc_params.startup_handoff_duty_permille;
 }
 
 bool zc_channel_map_is_valid(uint8_t ch_u, uint8_t ch_v, uint8_t ch_w)

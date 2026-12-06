@@ -129,6 +129,7 @@ public static class EscProtocol
             ConfigParam.PolePairs => new[] { checked((byte)value) },
             ConfigParam.KpRpm or ConfigParam.KiRpm or ConfigParam.KdRpm => Int16CentiPayload(value),
             ConfigParam.StartupInitialAmplitude or ConfigParam.StartupFinalAmplitude
+                or ConfigParam.StartupHandoffDuty
                 => UInt16Payload(checked((int)Math.Round(value * 10.0))),
             ConfigParam.StartupInitialFrequency or ConfigParam.StartupFinalFrequency
                 => UInt32Payload(checked((uint)Math.Round(value * 1000.0))),
@@ -325,7 +326,9 @@ public static class EscProtocol
                 => BinaryPrimitives.ReadUInt16LittleEndian(payload[..2]),
             ConfigParam.KpRpm or ConfigParam.KiRpm or ConfigParam.KdRpm when payload.Length >= 2
                 => BinaryPrimitives.ReadInt16LittleEndian(payload[..2]) / 100.0,
-            ConfigParam.StartupInitialAmplitude or ConfigParam.StartupFinalAmplitude when payload.Length >= 2
+            ConfigParam.StartupInitialAmplitude or ConfigParam.StartupFinalAmplitude
+                or ConfigParam.StartupHandoffDuty
+                when payload.Length >= 2
                 => BinaryPrimitives.ReadUInt16LittleEndian(payload[..2]) / 10.0,
             ConfigParam.StartupInitialFrequency or ConfigParam.StartupFinalFrequency when payload.Length >= 4
                 => BinaryPrimitives.ReadUInt32LittleEndian(payload[..4]) / 1000.0,

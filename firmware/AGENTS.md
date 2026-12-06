@@ -29,7 +29,7 @@
 - `KD` acts on measured-speed derivative, not error derivative.
 - No phase-current sensing and no ADC: `current_sense.c`, `adc.c` and the HAL ADC module were removed in spec 002. The only current measurement is the INA219 DC bus (`power_monitor.c`). `CURRENT_LIMIT`/`TEMP_LIMIT` and legacy `KP/KI/KD` params return `UNKNOWN_PARAM`; keep their `ESCparams` fields for flash-layout compatibility.
 - HIL/PIL, `SET_CONTROL_MODE` and `GET_VALIDATION_REFERENCE` were removed in spec 002; do not reintroduce runtime control modes.
-- `ESCparams` is V6 (68 bytes): it only appends `speed_ramp_rpm_s` to V5. New persisted fields must append again and add a migration in `flash_config.c`.
+- `ESCparams` is V7 (68 bytes): V6 appended `speed_ramp_rpm_s` to V5 and V7 turned the V6 reserved half-word into `startup_handoff_duty_permille` (V6 blocks migrate with the historical 450). There is no reserved space left: new persisted fields must append and add a migration in `flash_config.c`.
 - `SPEED_RAMP` slew-limits the PI reference inside the 2 ms ISR (`motor_control.c`); `0` keeps the historical step behavior.
 - Firmware reports measured quantities only; do not add model-based estimates (e.g. `I_bus/d`) to telemetry or sweep points, compute them in the GUI.
 - `load_sweep.c` runs from the main loop (`load_sweep_process()` in `handleState()`), owns the speed target while active and aborts on `STOP`/`ESTOP`, user `ABORT`, leaving `CLOSEDLOOP` or any automatic restart (`motor_restart_count`).

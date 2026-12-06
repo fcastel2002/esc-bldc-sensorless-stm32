@@ -331,7 +331,7 @@ void update_pwm_startup_foc(void)
   HAL_TIM_Base_Stop_IT(&htim4);
   uint32_t primask = __get_PRIMASK();
   __disable_irq();
-  bldc_set_pwm((uint16_t)(max_pwm * 0.45f)); // 45% duty cycle inicial
+  bldc_set_pwm((uint16_t)(((uint32_t)max_pwm * get_startup_handoff_duty()) / 1000U));
   bldc_disable_power_stage();
   PWM_STOP();
   PWM_INIT();

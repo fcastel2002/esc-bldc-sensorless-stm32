@@ -205,8 +205,9 @@ static void stop_manual_outputs(void)
 
 static bool is_startup_param(uint8_t param)
 {
-  return param >= COMM_PARAM_STARTUP_INITIAL_AMPLITUDE &&
-         param <= COMM_PARAM_STARTUP_DURATION;
+  return (param >= COMM_PARAM_STARTUP_INITIAL_AMPLITUDE &&
+          param <= COMM_PARAM_STARTUP_DURATION) ||
+         param == COMM_PARAM_STARTUP_HANDOFF_DUTY;
 }
 
 static bool is_idle_only_param(uint8_t param)
@@ -347,6 +348,10 @@ static uint8_t get_config(uint8_t param, uint8_t* payload, uint16_t* payload_len
     write_u16_le(payload, get_speed_ramp());
     *payload_len = 2;
     return COMM_STATUS_OK;
+  case COMM_PARAM_STARTUP_HANDOFF_DUTY:
+    write_u16_le(payload, get_startup_handoff_duty());
+    *payload_len = 2;
+    return COMM_STATUS_OK;
   default:
     return COMM_STATUS_UNKNOWN_PARAM;
   }
@@ -421,6 +426,10 @@ static uint8_t set_config(uint8_t param, const uint8_t* payload, uint16_t payloa
     if (payload_len != 2U) return COMM_STATUS_BAD_LENGTH;
     result = set_speed_ramp(read_u16_le(payload));
     break;
+  case COMM_PARAM_STARTUP_HANDOFF_DUTY:
+    if (payload_len != 2U) return COMM_STATUS_BAD_LENGTH;
+    result = set_startup_handoff_duty(read_u16_le(payload));
+    break;
   default:
     return COMM_STATUS_UNKNOWN_PARAM;
   }
@@ -452,6 +461,7 @@ static uint8_t save_config(uint8_t param)
   case COMM_PARAM_BEMF_BLANKING_US:
   case COMM_PARAM_ZC_MAP:
   case COMM_PARAM_SPEED_RAMP:
+  case COMM_PARAM_STARTUP_HANDOFF_DUTY:
   case COMM_PARAM_ALL:
     return status_from_flash(flash_config_save());
   default:
@@ -534,6 +544,10 @@ static uint8_t reset_config(uint8_t param)
     break;
   case COMM_PARAM_SPEED_RAMP:
     current_esc_params.speed_ramp_rpm_s = ESC_DEFAULT_SPEED_RAMP_RPM_S;
+    flash_config_parameter_changed();
+    break;
+  case COMM_PARAM_STARTUP_HANDOFF_DUTY:
+    current_esc_params.startup_handoff_duty_permille = ESC_DEFAULT_STARTUP_HANDOFF_DUTY_PERMILLE;
     flash_config_parameter_changed();
     break;
   default:

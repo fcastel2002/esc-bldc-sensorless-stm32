@@ -141,10 +141,14 @@ _Static_assert(sizeof(ESCparamsV4) == 60U, "Unexpected V4 ESC config size");
 _Static_assert(sizeof(FlashStorageBlockV4) == 72U, "Unexpected V4 flash block size");
 _Static_assert(sizeof(ESCparamsV5) == 64U, "Unexpected V5 ESC config size");
 _Static_assert(sizeof(FlashStorageBlockV5) == 76U, "Unexpected V5 flash block size");
-_Static_assert(sizeof(ESCparams) == 68U, "Unexpected V6 ESC config size");
-_Static_assert(sizeof(FlashStorageBlock) == 80U, "Unexpected V6 flash block size");
+/* V7 reuses the V6 layout (68 bytes): V6 pages are read with the same block size and CRC. */
+_Static_assert(sizeof(ESCparams) == 68U, "Unexpected V6/V7 ESC config size");
+_Static_assert(sizeof(FlashStorageBlock) == 80U, "Unexpected V6/V7 flash block size");
 _Static_assert(offsetof(ESCparams, zc_reserved) == offsetof(ESCparamsV5, zc_reserved),
                "V6 must keep the V5 field layout and only append fields");
+_Static_assert(offsetof(ESCparams, startup_handoff_duty_permille) ==
+                   offsetof(ESCparams, speed_ramp_rpm_s) + 2U,
+               "V7 handoff duty must sit in the V6 reserved half-word");
 
 static ESCparams       flash_cached_config;
 static uint8_t         flash_initialized = 0;
@@ -231,7 +235,7 @@ static void migrate_legacy_config(const ESCparamsV2* legacy, ESCparams* migrated
     migrated->speed_ki = legacy->speed_ki;
     migrated->speed_kd = legacy->speed_kd;
   }
-  migrated->signature = ESC_PARAMS_SIGNATURE_V6;
+  migrated->signature = ESC_PARAMS_SIGNATURE_V7;
   migrated->crc32 = compute_crc32(migrated);
 }
 
@@ -258,7 +262,7 @@ static void migrate_v3_config(const ESCparamsV3* legacy, ESCparams* migrated)
   migrated->startup_final_frequency_millihz =
       legacy->startup_final_frequency_millihz;
   migrated->startup_duration_ms = legacy->startup_duration_ms;
-  migrated->signature = ESC_PARAMS_SIGNATURE_V6;
+  migrated->signature = ESC_PARAMS_SIGNATURE_V7;
   migrated->crc32 = compute_crc32(migrated);
 }
 
@@ -286,7 +290,7 @@ static void migrate_v4_config(const ESCparamsV4* legacy, ESCparams* migrated)
       legacy->startup_final_frequency_millihz;
   migrated->startup_duration_ms = legacy->startup_duration_ms;
   migrated->bemf_blanking_us = legacy->bemf_blanking_us;
-  migrated->signature = ESC_PARAMS_SIGNATURE_V6;
+  migrated->signature = ESC_PARAMS_SIGNATURE_V7;
   migrated->crc32 = compute_crc32(migrated);
 }
 
@@ -294,11 +298,11 @@ static void migrate_v5_config(const ESCparamsV5* legacy, ESCparams* migrated)
 {
   set_default_esc_params();
   *migrated = current_esc_params;
-  /* V6 only appends fields, so every V5 field copies verbatim (not the tail padding). */
+  /* V6/V7 only append fields, so every V5 field copies verbatim (not the tail padding). */
   memcpy(migrated, legacy, offsetof(ESCparamsV5, zc_reserved) + 1U);
   migrated->speed_ramp_rpm_s = ESC_DEFAULT_SPEED_RAMP_RPM_S;
-  migrated->reserved_v6 = 0U;
-  migrated->signature = ESC_PARAMS_SIGNATURE_V6;
+  migrated->startup_handoff_duty_permille = ESC_DEFAULT_STARTUP_HANDOFF_DUTY_PERMILLE;
+  migrated->signature = ESC_PARAMS_SIGNATURE_V7;
   migrated->crc32 = compute_crc32(migrated);
 }
 
@@ -308,18 +312,25 @@ static uint8_t read_page(uint32_t page_addr, ESCparams* config, uint32_t* counte
   if (page->signature != FLASH_CONFIG_SIGNATURE) return 0U;
 
   uint32_t config_signature = page->config.signature;
-  if (config_signature == ESC_PARAMS_SIGNATURE_V6) {
+  if (config_signature == ESC_PARAMS_SIGNATURE_V7 ||
+      config_signature == ESC_PARAMS_SIGNATURE_V6) {
     FlashStorageBlock copy;
     memcpy(&copy, page, sizeof(copy));
     if (calculate_block_crc(&copy) != page->crc32) return 0U;
     memcpy(config, &page->config, sizeof(*config));
+    if (config_signature == ESC_PARAMS_SIGNATURE_V6) {
+      /* The V6 reserved half-word becomes the handoff duty: start from the historical 45 %. */
+      config->startup_handoff_duty_permille = ESC_DEFAULT_STARTUP_HANDOFF_DUTY_PERMILLE;
+      config->signature = ESC_PARAMS_SIGNATURE_V7;
+      config->crc32 = compute_crc32(config);
+    }
     if (!zc_channel_map_is_valid(config->zc_channel_u, config->zc_channel_v, config->zc_channel_w)) {
       config->zc_channel_u = ESC_DEFAULT_ZC_CHANNEL_U;
       config->zc_channel_v = ESC_DEFAULT_ZC_CHANNEL_V;
       config->zc_channel_w = ESC_DEFAULT_ZC_CHANNEL_W;
     }
     *counter = page->write_counter;
-    *legacy = 0U;
+    *legacy = config_signature == ESC_PARAMS_SIGNATURE_V7 ? 0U : 1U;
     return 1U;
   }
 
@@ -462,7 +473,7 @@ FlashResultCode flash_config_init(void)
   if (result == FLASH_RESULT_OK) {
 
     memcpy(&current_esc_params, &flash_cached_config, sizeof(ESCparams));
-    if (current_esc_params.signature != ESC_PARAMS_SIGNATURE_V6) {
+    if (current_esc_params.signature != ESC_PARAMS_SIGNATURE_V7) {
       set_default_esc_params();
       pending_changes = 1;
     }
