@@ -1,0 +1,3 @@
+# Linux: acceso al agitador por USB sin ser root.
+# Copiar a /etc/udev/rules.d/ y ejecutar: sudo udevadm control --reload && sudo udevadm trigger
+KERNEL=="hidraw*", ATTRS{idVendor}=="3232", ATTRS{idProduct}=="ec32", MODE="0660", TAG+="uaccess"

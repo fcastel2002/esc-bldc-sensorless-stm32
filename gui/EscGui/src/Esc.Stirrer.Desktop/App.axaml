@@ -1,0 +1,217 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Esc.Stirrer.Desktop.App"
+             RequestedThemeVariant="Light">
+  <Application.Resources>
+    <!-- Simple theme palette, in the greys of Windows XP "Silver". -->
+    <SolidColorBrush x:Key="ThemeBackgroundBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="ThemeBorderLowBrush" Color="#B4B7BC" />
+    <SolidColorBrush x:Key="ThemeBorderMidBrush" Color="#8A8F96" />
+    <SolidColorBrush x:Key="ThemeBorderHighBrush" Color="#5C6670" />
+    <SolidColorBrush x:Key="ThemeControlLowBrush" Color="#E3E4E7" />
+    <SolidColorBrush x:Key="ThemeControlMidBrush" Color="#ECECEE" />
+    <SolidColorBrush x:Key="ThemeControlHighBrush" Color="#C9CCD1" />
+    <SolidColorBrush x:Key="ThemeForegroundBrush" Color="#1C1E21" />
+    <SolidColorBrush x:Key="ThemeAccentBrush" Color="#4A6785" />
+    <SolidColorBrush x:Key="ThemeAccentBrush2" Color="#7D94AC" />
+    <SolidColorBrush x:Key="ThemeAccentBrush3" Color="#A9B8C8" />
+    <SolidColorBrush x:Key="ThemeAccentBrush4" Color="#D3DBE4" />
+    <x:Double x:Key="FontSizeNormal">12</x:Double>
+
+    <SolidColorBrush x:Key="WindowGrey" Color="#E4E5E8" />
+    <SolidColorBrush x:Key="PanelGrey" Color="#F1F1F3" />
+    <SolidColorBrush x:Key="Etched" Color="#B9BCC2" />
+    <SolidColorBrush x:Key="Muted" Color="#5A5F66" />
+    <LinearGradientBrush x:Key="ButtonFace" StartPoint="0%,0%" EndPoint="0%,100%">
+      <GradientStop Offset="0" Color="#FDFDFE" />
+      <GradientStop Offset="0.5" Color="#EEEFF1" />
+      <GradientStop Offset="0.51" Color="#E0E2E5" />
+      <GradientStop Offset="1" Color="#D2D5DA" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="ButtonHover" StartPoint="0%,0%" EndPoint="0%,100%">
+      <GradientStop Offset="0" Color="#FFFFFF" />
+      <GradientStop Offset="0.5" Color="#F3F6F9" />
+      <GradientStop Offset="0.51" Color="#E1E8EF" />
+      <GradientStop Offset="1" Color="#D3DEE9" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="ButtonPressed" StartPoint="0%,0%" EndPoint="0%,100%">
+      <GradientStop Offset="0" Color="#A9B4C0" />
+      <GradientStop Offset="0.15" Color="#C3CCD6" />
+      <GradientStop Offset="1" Color="#D6DDE5" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="BarFace" StartPoint="0%,0%" EndPoint="0%,100%">
+      <GradientStop Offset="0" Color="#FBFBFC" />
+      <GradientStop Offset="1" Color="#D9DBDF" />
+    </LinearGradientBrush>
+
+    <!-- Group box with an etched frame and the caption over the top edge. -->
+    <ControlTheme x:Key="{x:Type HeaderedContentControl}" TargetType="HeaderedContentControl">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel>
+            <Border Margin="0,8,0,0" BorderBrush="{StaticResource Etched}" BorderThickness="1" CornerRadius="3"
+                    BoxShadow="1 1 0 0 #FFFFFF, inset 1 1 0 0 #FFFFFF" Padding="12,14,12,12">
+              <ContentPresenter Content="{TemplateBinding Content}" />
+            </Border>
+            <Border Background="{StaticResource WindowGrey}" HorizontalAlignment="Left" VerticalAlignment="Top"
+                    Margin="9,0,0,0" Padding="4,0">
+              <ContentPresenter Content="{TemplateBinding Header}" TextElement.FontWeight="Bold"
+                                TextElement.Foreground="#3B4652" />
+            </Border>
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+  </Application.Resources>
+
+  <Application.Styles>
+    <SimpleTheme />
+
+    <Style Selector="Window">
+      <Setter Property="Background" Value="{StaticResource WindowGrey}" />
+      <Setter Property="FontFamily" Value="Tahoma, Segoe UI, DejaVu Sans, Helvetica" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+
+    <Style Selector="Button">
+      <Setter Property="Background" Value="{StaticResource ButtonFace}" />
+      <Setter Property="BorderBrush" Value="#7C828A" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Padding" Value="12,4" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource ButtonHover}" />
+      <Setter Property="BorderBrush" Value="#4A6785" />
+    </Style>
+    <Style Selector="Button:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource ButtonPressed}" />
+    </Style>
+    <Style Selector="Button.small">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Width" Value="24" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="FontSize" Value="9" />
+    </Style>
+    <Style Selector="Button.main">
+      <Setter Property="Height" Value="36" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+
+    <Style Selector="NumericUpDown">
+      <Setter Property="Background" Value="White" />
+      <Setter Property="BorderBrush" Value="#8A95A1" />
+      <Setter Property="Height" Value="24" />
+      <!-- Simple applies this twice, as margin and as padding of the inner text box. -->
+      <Setter Property="Padding" Value="3,0" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="FormatString" Value="0" />
+      <Setter Property="ClipValueToMinMax" Value="True" />
+    </Style>
+    <!-- The spinner buttons must not inherit the push-button padding. -->
+    <Style Selector="ButtonSpinner RepeatButton">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="BorderThickness" Value="1,0,0,0" />
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="Background" Value="White" />
+      <Setter Property="BorderBrush" Value="#8A95A1" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+
+    <Style Selector="TabControl">
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="TabItem">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Padding" Value="14,5" />
+      <Setter Property="Margin" Value="0,2,-1,0" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Name="Tab" Background="{StaticResource ButtonFace}" BorderBrush="#9BA0A8" BorderThickness="1,1,1,0"
+                  CornerRadius="3,3,0,0" Padding="{TemplateBinding Padding}">
+            <ContentPresenter Content="{TemplateBinding Header}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="TabItem:disabled"><Setter Property="Opacity" Value="0.5" /></Style>
+    <Style Selector="TabItem:selected">
+      <Setter Property="Margin" Value="0,0,-1,-1" />
+      <Setter Property="ZIndex" Value="1" />
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+    <Style Selector="TabItem:selected /template/ Border#Tab">
+      <Setter Property="Background" Value="{StaticResource PanelGrey}" />
+    </Style>
+    <Style Selector="Border.page">
+      <Setter Property="Background" Value="{StaticResource PanelGrey}" />
+      <Setter Property="BorderBrush" Value="#9BA0A8" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="16" />
+    </Style>
+
+    <!-- Speed levels: a row of latching push buttons. -->
+    <Style Selector="ListBox.levels">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBox.levels ListBoxItem">
+      <Setter Property="Margin" Value="0,0,8,0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Name="Face" Background="{StaticResource ButtonFace}" BorderBrush="#7C828A" BorderThickness="1" CornerRadius="3">
+            <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="ListBox.levels ListBoxItem:pointerover /template/ Border#Face">
+      <Setter Property="Background" Value="{StaticResource ButtonHover}" />
+      <Setter Property="BorderBrush" Value="#4A6785" />
+    </Style>
+    <Style Selector="ListBox.levels ListBoxItem:selected /template/ Border#Face">
+      <Setter Property="Background" Value="{StaticResource ButtonPressed}" />
+      <Setter Property="BorderBrush" Value="#34495E" />
+    </Style>
+    <Style Selector="ListBox.levels:disabled"><Setter Property="Opacity" Value="0.55" /></Style>
+
+    <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="{StaticResource Muted}" /></Style>
+    <Style Selector="TextBlock.label"><Setter Property="VerticalAlignment" Value="Center" /></Style>
+
+    <!-- Instrument LCD. -->
+    <Style Selector="Border.lcd">
+      <Setter Property="Background" Value="#C6CEBC" />
+      <Setter Property="BorderBrush" Value="#6E747A" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BoxShadow" Value="inset 2 2 5 0 #80404840, 1 1 0 0 #FFFFFF" />
+      <Setter Property="Padding" Value="12,7" />
+    </Style>
+    <Style Selector="Border.lcd TextBlock"><Setter Property="Foreground" Value="#1D241C" /></Style>
+    <Style Selector="TextBlock.digits">
+      <Setter Property="FontFamily" Value="Consolas, DejaVu Sans Mono, Menlo" />
+      <Setter Property="FontSize" Value="46" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+    </Style>
+
+    <Style Selector="Border.statuspane">
+      <Setter Property="BorderBrush" Value="#B4B7BC" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BoxShadow" Value="1 1 0 0 #FFFFFF" />
+      <Setter Property="Padding" Value="8,3" />
+      <Setter Property="Margin" Value="2,0" />
+    </Style>
+
+    <Style Selector="Border.step"><Setter Property="Padding" Value="4,2" /></Style>
+    <Style Selector="Border.step.current"><Setter Property="Background" Value="#D3DBE4" /></Style>
+  </Application.Styles>
+</Application>

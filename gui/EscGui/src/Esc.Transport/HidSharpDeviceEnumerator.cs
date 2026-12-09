@@ -44,8 +44,13 @@ public sealed class HidSharpDeviceEnumerator : IEscDeviceEnumerator
             SafeString(device.GetProductName),
             SafeString(device.GetSerialNumber),
             SafeLength(device.GetMaxInputReportLength),
-            SafeLength(device.GetMaxOutputReportLength));
+            SafeLength(device.GetMaxOutputReportLength))
+        {
+            FirmwareVersion = SafeString(() => FormatBcd(device.ReleaseNumberBcd)),
+        };
     }
+
+    public static string FormatBcd(int bcd) => $"{(bcd >> 8) & 0xFF:X}.{bcd & 0xFF:X2}";
 
     private static string SafeString(Func<string> getter)
     {
