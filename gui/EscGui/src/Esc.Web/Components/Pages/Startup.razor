@@ -8,7 +8,7 @@
     <header class="page-header">
         <div class="page-title">
             <h1>Perfil de arranque</h1>
-            <p>Rampa SPWM en lazo abierto previa a la conmutación six-step con detección de cruce por cero.</p>
+            <p>Rampa SPWM en lazo abierto previa a la conmutación six-step con detección de cruce por cero; al terminar, el six-step arranca con el duty de RUNNING.</p>
         </div>
         <div class="page-header-aside">
             <span class="page-message" role="status" aria-live="polite" title="@_result">@_result</span>
@@ -123,7 +123,8 @@
         new("startup-amplitude-final", "Amplitud final", ConfigParam.StartupFinalAmplitude, 0, 100, 1, "%"),
         new("startup-frequency-initial", "Frecuencia eléctrica inicial", ConfigParam.StartupInitialFrequency, 2, 10, 0.1, "Hz"),
         new("startup-frequency-final", "Frecuencia eléctrica final", ConfigParam.StartupFinalFrequency, 2, 10, 0.1, "Hz"),
-        new("startup-duration", "Duración total", ConfigParam.StartupDuration, 0.5, 10, 0.1, "s")
+        new("startup-duration", "Duración total", ConfigParam.StartupDuration, 0.5, 10, 0.1, "s"),
+        new("startup-handoff-duty", "Duty al pasar a RUNNING", ConfigParam.StartupHandoffDuty, 5, 100, 1, "%")
     ];
 
     private readonly Dictionary<ConfigParam, double> _values = new();
@@ -247,6 +248,7 @@
         SetIfClean(ConfigParam.StartupInitialFrequency, config.InitialFrequencyHz);
         SetIfClean(ConfigParam.StartupFinalFrequency, config.FinalFrequencyHz);
         SetIfClean(ConfigParam.StartupDuration, config.DurationSeconds);
+        SetIfClean(ConfigParam.StartupHandoffDuty, config.HandoffDutyPercent);
     }
 
     private void SetIfClean(ConfigParam parameter, double value)
@@ -291,6 +293,7 @@
             ConfigParam.StartupFinalAmplitude => c.FinalAmplitudePercent,
             ConfigParam.StartupInitialFrequency => c.InitialFrequencyHz,
             ConfigParam.StartupFinalFrequency => c.FinalFrequencyHz,
+            ConfigParam.StartupHandoffDuty => c.HandoffDutyPercent,
             _ => c.DurationSeconds
         };
         return $"{FormatInvariant(Math.Round(value, 2))} {control.Unit}";

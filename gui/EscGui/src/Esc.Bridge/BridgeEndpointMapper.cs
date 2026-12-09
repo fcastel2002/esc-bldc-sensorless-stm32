@@ -144,6 +144,7 @@ public static class BridgeEndpointMapper
             "MIN_SPEED" => ConfigParam.MinSpeed,
             "ZC_MAP" => ConfigParam.ZcMap,
             "SPEED_RAMP" or "RAMP" => ConfigParam.SpeedRamp,
+            "STARTUP_HANDOFF_DUTY" or "HANDOFF_DUTY" => ConfigParam.StartupHandoffDuty,
             "ALL" => ConfigParam.All,
             _ => throw new BadHttpRequestException($"Unknown config parameter '{parameter}'.")
         };

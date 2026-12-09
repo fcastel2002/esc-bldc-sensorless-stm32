@@ -1,0 +1,236 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Esc.Stirrer.Desktop"
+        x:Class="Esc.Stirrer.Desktop.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Title="Agitador magnético"
+        Icon="/Assets/agitador.ico"
+        Width="920" Height="640" MinWidth="880" MinHeight="620"
+        WindowStartupLocation="CenterScreen">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Background="{StaticResource BarFace}" BorderBrush="#B4B7BC" BorderThickness="0,0,0,1">
+      <Menu Background="Transparent">
+        <MenuItem Header="_Archivo">
+          <MenuItem Header="_Abrir perfil…" Click="OnOpenStaircase" IsEnabled="{Binding Display.CanEdit}" />
+          <MenuItem Header="_Guardar perfil…" Click="OnSaveStaircase" />
+          <Separator />
+          <MenuItem Header="_Salir" Click="OnExit" />
+        </MenuItem>
+        <MenuItem Header="A_gitador">
+          <MenuItem Header="{Binding Display.StartText}" InputGesture="F5" Click="OnStart" IsEnabled="{Binding Display.CanStart}" />
+          <MenuItem Header="_Pausar" InputGesture="F7" Click="OnPause" IsEnabled="{Binding Display.CanPause}" />
+          <MenuItem Header="_Detener" InputGesture="F6" Click="OnStop" IsEnabled="{Binding Display.CanStop}" />
+          <Separator />
+          <MenuItem Header="_Modo demostración" ToggleType="CheckBox" IsChecked="{Binding Demo, Mode=OneWay}"
+                    Click="OnToggleDemo" IsEnabled="{Binding Display.CanEdit}" />
+        </MenuItem>
+        <MenuItem Header="A_yuda">
+          <MenuItem Header="A_cerca de…" Click="OnAbout" />
+        </MenuItem>
+      </Menu>
+    </Border>
+
+    <Border DockPanel.Dock="Bottom" Background="{StaticResource BarFace}" BorderBrush="#B4B7BC" BorderThickness="0,1,0,0" Padding="2">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <Border Classes="statuspane" MinWidth="210">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <Panel VerticalAlignment="Center">
+              <Ellipse Width="9" Height="9" Fill="#A8ACB2" Stroke="#6E747A" />
+              <Ellipse Width="9" Height="9" Fill="#4E9A4E" Stroke="#2F6630" IsVisible="{Binding Display.Connected}" />
+            </Panel>
+            <TextBlock Text="{Binding Display.Connection}" MaxWidth="420" TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="{Binding Display.Connection}" />
+          </StackPanel>
+        </Border>
+        <Border Classes="statuspane" Grid.Column="1"><TextBlock Text="{Binding LiquidName, StringFormat='Líquido: {0}'}" /></Border>
+        <Border Classes="statuspane" Grid.Column="2" MinWidth="110"><TextBlock Text="{Binding Display.Phase}" HorizontalAlignment="Center" /></Border>
+      </Grid>
+    </Border>
+
+    <Grid ColumnDefinitions="*,310" Margin="12" ColumnSpacing="14">
+      <Grid RowDefinitions="*,Auto" RowSpacing="10">
+        <TabControl SelectedIndex="{Binding Mode}">
+          <TabItem Header="Básico" IsEnabled="{Binding Display.CanPickLevel}">
+            <Border Classes="page">
+              <StackPanel Spacing="14">
+                <TextBlock Text="Elija el nivel de agitación:" />
+                <ListBox Classes="levels" ItemsSource="{Binding Levels}" SelectedIndex="{Binding Level}"
+                         IsEnabled="{Binding Display.CanPickLevel}">
+                  <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ListBox.ItemsPanel>
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LevelItem">
+                      <StackPanel Margin="2,12" Spacing="4" HorizontalAlignment="Center">
+                        <TextBlock Text="{Binding Number}" FontSize="26" FontWeight="Bold" HorizontalAlignment="Center" />
+                        <TextBlock Text="{Binding Name}" HorizontalAlignment="Center" />
+                        <TextBlock Text="{Binding Rpm, StringFormat='{}{0} rpm'}" Classes="muted" FontSize="11" HorizontalAlignment="Center" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Classes="muted" TextWrapping="Wrap" Text="Puede cambiar de nivel durante la agitación." />
+              </StackPanel>
+            </Border>
+          </TabItem>
+
+          <TabItem Header="Perfil" IsEnabled="{Binding Display.CanEdit}">
+            <Border Classes="page">
+              <Grid RowDefinitions="Auto,*,Auto,80" RowSpacing="6">
+                <Grid ColumnDefinitions="34,120,120,120,*" Margin="4,0">
+                  <TextBlock Text="N.º" Classes="muted" />
+                  <TextBlock Grid.Column="1" Text="Velocidad (rpm)" Classes="muted" />
+                  <TextBlock Grid.Column="2" Text="Minutos" Classes="muted" />
+                  <TextBlock Grid.Column="3" Text="Segundos" Classes="muted" />
+                </Grid>
+                <Border Grid.Row="1" Background="White" BorderBrush="#8A95A1" BorderThickness="1">
+                  <ScrollViewer>
+                    <ItemsControl ItemsSource="{Binding Steps}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:StepItem">
+                          <Border Classes="step" Classes.current="{Binding IsCurrent}">
+                            <Grid ColumnDefinitions="34,120,120,120,*">
+                              <TextBlock Text="{Binding Number}" Classes="label" />
+                              <NumericUpDown Grid.Column="1" Value="{Binding Rpm}" Minimum="200" Maximum="5400" Increment="50" Margin="0,0,8,0" />
+                              <NumericUpDown Grid.Column="2" Value="{Binding Minutes}" Minimum="0" Maximum="999" Margin="0,0,8,0" />
+                              <NumericUpDown Grid.Column="3" Value="{Binding Seconds}" Minimum="0" Maximum="59" Margin="0,0,8,0" />
+                              <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="3" HorizontalAlignment="Right">
+                                <Button Classes="small" Content="▲" Click="OnStepUp" ToolTip.Tip="Subir" />
+                                <Button Classes="small" Content="▼" Click="OnStepDown" ToolTip.Tip="Bajar" />
+                                <Button Classes="small" Content="✕" Click="OnStepRemove" ToolTip.Tip="Quitar" />
+                              </StackPanel>
+                            </Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+                </Border>
+                <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+                  <Button Content="Agregar escalón" Click="OnStepAdd" />
+                  <TextBlock Text="Repeticiones:" Classes="label" Margin="16,0,0,0" />
+                  <NumericUpDown Value="{Binding Cycles}" Minimum="1" Maximum="999" Width="80" />
+                </StackPanel>
+                <vm:StaircasePreview Grid.Row="3" Steps="{Binding Preview}" />
+              </Grid>
+            </Border>
+          </TabItem>
+
+          <TabItem Header="Doble sentido" IsEnabled="{Binding Display.CanEdit}">
+            <Border Classes="page">
+              <StackPanel Spacing="14">
+                <TextBlock TextWrapping="Wrap" Text="Agita alternando el sentido de giro hasta que termine el temporizador." />
+                <Grid ColumnDefinitions="200,110,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="9" ColumnSpacing="8">
+                  <TextBlock Classes="label" Text="Velocidad:" />
+                  <NumericUpDown Grid.Column="1" Value="{Binding AlternatingRpm}" Minimum="200" Maximum="5400" Increment="50" />
+                  <TextBlock Classes="label muted" Grid.Column="2" Text="rpm" />
+                  <TextBlock Classes="label" Grid.Row="1" Text="Tiempo en sentido horario:" />
+                  <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding ForwardSeconds}" Minimum="1" Maximum="3600" />
+                  <TextBlock Classes="label muted" Grid.Row="1" Grid.Column="2" Text="segundos" />
+                  <TextBlock Classes="label" Grid.Row="2" Text="Tiempo en sentido antihorario:" />
+                  <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding ReverseSeconds}" Minimum="1" Maximum="3600" />
+                  <TextBlock Classes="label muted" Grid.Row="2" Grid.Column="2" Text="segundos" />
+                  <TextBlock Classes="label" Grid.Row="3" Text="Pausa antes de invertir:" />
+                  <NumericUpDown Grid.Row="3" Grid.Column="1" Value="{Binding PauseSeconds}" Minimum="2" Maximum="60" />
+                  <TextBlock Classes="label muted" Grid.Row="3" Grid.Column="2" Text="segundos" />
+                </Grid>
+                <TextBlock Classes="muted" TextWrapping="Wrap"
+                           Text="Cada tramo se cuenta desde que el agitador alcanza el régimen. El temporizador incluye las pausas y los arranques." />
+              </StackPanel>
+            </Border>
+          </TabItem>
+        </TabControl>
+
+        <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="12">
+          <HeaderedContentControl Header="Temporizador">
+            <Panel IsEnabled="{Binding Display.CanEdit}">
+              <StackPanel Spacing="10" IsVisible="{Binding UsesTimer}">
+                <RadioButton GroupName="Timer" Content="Agitación continua" IsChecked="{Binding Continuous}" />
+                <RadioButton GroupName="Timer" Content="Agitar durante:" IsChecked="{Binding TimerEnabled}" />
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8" RowDefinitions="Auto,Auto" RowSpacing="3" IsEnabled="{Binding TimerEnabled}">
+                  <NumericUpDown Value="{Binding Hours}" Minimum="0" Maximum="99" />
+                  <NumericUpDown Grid.Column="1" Value="{Binding Minutes}" Minimum="0" Maximum="59" />
+                  <NumericUpDown Grid.Column="2" Value="{Binding Seconds}" Minimum="0" Maximum="59" />
+                  <TextBlock Grid.Row="1" Classes="muted" Text="horas" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Classes="muted" Text="minutos" />
+                  <TextBlock Grid.Row="1" Grid.Column="2" Classes="muted" Text="segundos" />
+                </Grid>
+              </StackPanel>
+              <TextBlock IsVisible="{Binding !UsesTimer}" Classes="muted" TextWrapping="Wrap"
+                         Text="En modo perfil, la duración es la suma de los escalones por las repeticiones." />
+            </Panel>
+          </HeaderedContentControl>
+
+          <HeaderedContentControl Header="Líquido" Grid.Column="1">
+            <StackPanel Spacing="8" IsEnabled="{Binding Display.CanEdit}">
+              <ComboBox ItemsSource="{Binding LiquidNames}" SelectedItem="{Binding LiquidName}" MaxDropDownHeight="320" />
+              <Grid ColumnDefinitions="*,76,46" RowDefinitions="Auto,Auto" RowSpacing="6" ColumnSpacing="6">
+                <TextBlock Classes="label" Text="Viscosidad final:"
+                           ToolTip.Tip="Viscosidad del líquido al terminar la agitación (por ejemplo, con el soluto ya disuelto)." />
+                <NumericUpDown Grid.Column="1" Value="{Binding Viscosity}" Minimum="0.01" Maximum="100000" Increment="0.1"
+                               FormatString="0.###" ShowButtonSpinner="False" />
+                <TextBlock Classes="label muted" Grid.Column="2" Text="mPa·s" />
+                <TextBlock Classes="label" Grid.Row="1" Text="Densidad:" />
+                <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding Density}" Minimum="0.1" Maximum="20" Increment="0.01"
+                               FormatString="0.###" ShowButtonSpinner="False" />
+                <TextBlock Classes="label muted" Grid.Row="1" Grid.Column="2" Text="g/cm³" />
+              </Grid>
+              <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap" Text="{Binding SpeedLimitText}" />
+            </StackPanel>
+          </HeaderedContentControl>
+        </Grid>
+      </Grid>
+
+      <HeaderedContentControl Grid.Column="1" Header="Estado">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Bottom" Spacing="8">
+            <!-- Same yellow as an XP tooltip. -->
+            <Border Background="#FFFFE1" BorderBrush="#A8A88C" BorderThickness="1" Padding="8,6">
+              <TextBlock FontSize="11" TextWrapping="Wrap"
+                         Text="En caso de desvinculación de la píldora de agitación, pause el agitador y vuelva a iniciar la maniobra." />
+            </Border>
+            <Button Classes="main" Click="OnStart" IsEnabled="{Binding Display.CanStart}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Path Data="M0,0 L11,6.5 L0,13 Z" Fill="#3F7F3F" VerticalAlignment="Center" /><TextBlock Text="{Binding Display.StartText}" />
+              </StackPanel>
+            </Button>
+            <Button Classes="main" Click="OnPause" IsEnabled="{Binding Display.CanPause}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Path Data="M0,0 H4 V13 H0 Z M7,0 H11 V13 H7 Z" Fill="#4A6785" VerticalAlignment="Center" /><TextBlock Text="Pausar" />
+              </StackPanel>
+            </Button>
+            <Button Classes="main" Click="OnStop" IsEnabled="{Binding Display.CanStop}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Rectangle Width="12" Height="12" Fill="#A33A34" VerticalAlignment="Center" /><TextBlock Text="Detener" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+          <StackPanel Spacing="10">
+            <Border Classes="lcd">
+              <StackPanel>
+                <TextBlock Text="Velocidad (rpm)" FontSize="11" />
+                <TextBlock Classes="digits" Text="{Binding Display.Rpm}" />
+              </StackPanel>
+            </Border>
+            <Border Classes="lcd">
+              <StackPanel>
+                <TextBlock Text="{Binding Display.TimeCaption}" FontSize="11" />
+                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Right" MaxHeight="54">
+                  <TextBlock Classes="digits" Text="{Binding Display.Time}" />
+                </Viewbox>
+              </StackPanel>
+            </Border>
+            <vm:BlockProgress Height="18" Value="{Binding Display.Progress}" />
+            <StackPanel Spacing="4" Margin="0,2,0,0">
+              <TextBlock Text="{Binding Display.Phase}" FontWeight="Bold" FontSize="14" />
+              <Panel>
+                <TextBlock Text="{Binding Display.Message}" TextWrapping="Wrap" IsVisible="{Binding !Display.IsFault}" />
+                <TextBlock Text="{Binding Display.Message}" TextWrapping="Wrap" Foreground="#9A2A24" IsVisible="{Binding Display.IsFault}" />
+              </Panel>
+              <TextBlock Classes="muted" Text="{Binding Display.Target}" />
+              <TextBlock Classes="muted" Text="{Binding Display.Direction}" />
+            </StackPanel>
+          </StackPanel>
+        </DockPanel>
+      </HeaderedContentControl>
+    </Grid>
+  </DockPanel>
+</Window>

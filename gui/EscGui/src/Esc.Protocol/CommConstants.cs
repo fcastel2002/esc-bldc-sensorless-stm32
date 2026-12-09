@@ -159,6 +159,8 @@ public enum ConfigParam : byte
     BemfBlankingUs = 0x12,
     ZcMap = 0x13,
     SpeedRamp = 0x14,
+    /// <summary>Six-step duty applied when the SPWM startup hands off to RUNNING, 1/1000 on the wire.</summary>
+    StartupHandoffDuty = 0x15,
     All = 0xFF,
 }
 

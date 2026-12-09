@@ -16,6 +16,7 @@
 #define ESC_PARAMS_SIGNATURE_V4 0x34504345U
 #define ESC_PARAMS_SIGNATURE_V5 0x35504345U
 #define ESC_PARAMS_SIGNATURE_V6 0x36504345U
+#define ESC_PARAMS_SIGNATURE_V7 0x37504345U
 #define ESC_DEFAULT_KP_RPM 1.00f
 #define ESC_DEFAULT_KI_RPM 1.00f
 #define ESC_DEFAULT_KD_RPM 0.00f
@@ -30,6 +31,9 @@
 #define ESC_DEFAULT_STARTUP_INITIAL_FREQUENCY_MILLIHZ 2090U
 #define ESC_DEFAULT_STARTUP_FINAL_FREQUENCY_MILLIHZ 9280U
 #define ESC_DEFAULT_STARTUP_DURATION_MS 3000U
+#define ESC_DEFAULT_STARTUP_HANDOFF_DUTY_PERMILLE 450U
+#define ESC_MIN_STARTUP_HANDOFF_DUTY_PERMILLE 50U
+#define ESC_MAX_STARTUP_HANDOFF_DUTY_PERMILLE 1000U
 #define ESC_DEFAULT_BEMF_BLANKING_US 0U
 #define ESC_MAX_BEMF_BLANKING_US 200U
 #define ESC_DEFAULT_SPEED_RAMP_RPM_S 0U /* 0 = no slew limit */
@@ -100,7 +104,8 @@ typedef struct {
   uint8_t  zc_reserved;
   /* V6 */
   uint16_t speed_ramp_rpm_s; /**< Setpoint slew limit, RPM/s; 0 = off. */
-  uint16_t reserved_v6;
+  /* V7: replaces the V6 reserved half-word, same 68-byte layout. */
+  uint16_t startup_handoff_duty_permille; /**< Six-step duty at the SPWM -> RUNNING handoff, 1/1000 of ARR. */
 } ESCparams;
 
 #pragma pack(pop)
@@ -137,6 +142,7 @@ extern ConfigStatus set_startup_duration(uint32_t duration_ms);
 extern ConfigStatus set_bemf_blanking_us(uint16_t blanking_us);
 extern ConfigStatus set_zc_channel_map(uint8_t ch_u, uint8_t ch_v, uint8_t ch_w);
 extern ConfigStatus set_speed_ramp(uint16_t rpm_per_s);
+extern ConfigStatus set_startup_handoff_duty(uint16_t duty_permille);
 
 extern uint16_t get_max_speed();
 extern uint16_t get_min_speed();
@@ -152,6 +158,7 @@ extern uint32_t get_startup_final_frequency(void);
 extern uint32_t get_startup_duration(void);
 extern uint16_t get_bemf_blanking_us(void);
 extern uint16_t get_speed_ramp(void);
+extern uint16_t get_startup_handoff_duty(void);
 extern bool     zc_channel_map_is_valid(uint8_t ch_u, uint8_t ch_v, uint8_t ch_w);
 extern void     get_zc_channel_map(uint8_t* ch_u, uint8_t* ch_v, uint8_t* ch_w);
 extern uint32_t zc_phase_to_tim_channel(uint8_t phase);

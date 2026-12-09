@@ -6,6 +6,8 @@
 /* TODO: Replace these placeholder VID/PID/string values before product use. */
 #define USBD_VID 0x3232U
 #define USBD_PID 0xEC32U
+/* Firmware version shown to the user (bcdDevice, 0x0201 = 2.01). Bump it on every release. */
+#define FIRMWARE_VERSION_BCD 0x0201U
 #define USBD_LANGID_STRING 0x0409U
 #define USBD_MANUFACTURER_STRING "Francisco Castel / Uncuyo"
 #define USBD_PRODUCT_FS_STRING "ESC BLDC STM32"
@@ -45,8 +47,8 @@ __ALIGN_BEGIN static uint8_t USBD_DeviceDesc[USB_LEN_DEV_DESC] __ALIGN_END = {
   HIBYTE(USBD_VID),
   LOBYTE(USBD_PID),
   HIBYTE(USBD_PID),
-  0x00,
-  0x02,
+  LOBYTE(FIRMWARE_VERSION_BCD),
+  HIBYTE(FIRMWARE_VERSION_BCD),
   USBD_IDX_MFC_STR,
   USBD_IDX_PRODUCT_STR,
   USBD_IDX_SERIAL_STR,

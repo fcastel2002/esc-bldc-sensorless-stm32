@@ -1925,12 +1925,15 @@ public sealed class EscBridgeService
             ConfigParam.StartupFinalFrequency, cancellationToken).ConfigureAwait(false);
         double duration = await ReadConfigCoreAsync(
             ConfigParam.StartupDuration, cancellationToken).ConfigureAwait(false);
+        double handoffDuty = await ReadConfigCoreAsync(
+            ConfigParam.StartupHandoffDuty, cancellationToken).ConfigureAwait(false);
         return new StartupConfiguration(
             initialAmplitude,
             finalAmplitude,
             initialFrequency,
             finalFrequency,
-            duration);
+            duration,
+            handoffDuty);
     }
 
     private async Task<double> ReadConfigCoreAsync(ConfigParam parameter, CancellationToken cancellationToken)
@@ -2112,7 +2115,8 @@ public sealed class EscBridgeService
             or ConfigParam.StartupFinalAmplitude
             or ConfigParam.StartupInitialFrequency
             or ConfigParam.StartupFinalFrequency
-            or ConfigParam.StartupDuration;
+            or ConfigParam.StartupDuration
+            or ConfigParam.StartupHandoffDuty;
     }
 
     private void Notify()

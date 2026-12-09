@@ -417,6 +417,7 @@ public sealed class ProtocolTests
     [InlineData(ConfigParam.StartupInitialFrequency, 2.09, 4)]
     [InlineData(ConfigParam.StartupFinalFrequency, 9.28, 4)]
     [InlineData(ConfigParam.StartupDuration, 3.0, 4)]
+    [InlineData(ConfigParam.StartupHandoffDuty, 45.0, 2)]
     public void StartupConfigPayloadRoundTripsPhysicalUnits(ConfigParam parameter, double value, int length)
     {
         byte[] payload = EscProtocol.ConfigPayload(parameter, value);
@@ -431,6 +432,8 @@ public sealed class ProtocolTests
         Assert.Equal([0xC8, 0x00], EscProtocol.ConfigPayload(ConfigParam.StartupInitialAmplitude, 20));
         Assert.Equal([0x2A, 0x08, 0x00, 0x00], EscProtocol.ConfigPayload(ConfigParam.StartupInitialFrequency, 2.09));
         Assert.Equal([0xB8, 0x0B, 0x00, 0x00], EscProtocol.ConfigPayload(ConfigParam.StartupDuration, 3));
+        Assert.Equal([0xC2, 0x01], EscProtocol.ConfigPayload(ConfigParam.StartupHandoffDuty, 45));
+        Assert.Equal(0x15, (byte)ConfigParam.StartupHandoffDuty);
     }
 
     [Fact]

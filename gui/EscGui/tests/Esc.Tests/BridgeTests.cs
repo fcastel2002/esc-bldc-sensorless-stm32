@@ -20,6 +20,7 @@ public sealed class BridgeTests
         Assert.Equal("USB", bridge.Snapshot.Status?.Transport);
         Assert.Equal(new ActiveSpeedLimits(200, 5400), bridge.Snapshot.ActiveSpeedLimits);
         Assert.Equal(3.0, bridge.Snapshot.StartupConfiguration?.DurationSeconds);
+        Assert.Equal(45, bridge.Snapshot.StartupConfiguration?.HandoffDutyPercent);
     }
 
     [Fact]
@@ -425,6 +426,23 @@ public sealed class BridgeTests
     }
 
     [Fact]
+    public async Task StartupHandoffDutyAppliesInRamAndRefreshesSnapshot()
+    {
+        FakeEscTransport transport = new();
+        var bridge = CreateBridge(transport);
+        await bridge.ConnectAsync();
+
+        CommandResult result = await bridge.SetConfigAsync(ConfigParam.StartupHandoffDuty, 20);
+
+        Assert.True(result.Success);
+        Assert.Equal(20, bridge.Snapshot.StartupConfiguration?.HandoffDutyPercent);
+        Assert.Contains(
+            transport.Requests,
+            request => request.Opcode == CommOpcode.SetConfig &&
+                       request.Parameter == (byte)ConfigParam.StartupHandoffDuty);
+    }
+
+    [Fact]
     public async Task ConnectReadsControllerConfigIncludingSpeedRamp()
     {
         FakeEscTransport transport = new();
@@ -667,6 +685,7 @@ public sealed class BridgeTests
             [ConfigParam.StartupInitialFrequency] = 2.09,
             [ConfigParam.StartupFinalFrequency] = 9.28,
             [ConfigParam.StartupDuration] = 3.0,
+            [ConfigParam.StartupHandoffDuty] = 45,
             [ConfigParam.SpeedRamp] = 0
         };
 
@@ -940,7 +959,7 @@ public sealed class BridgeTests
             {
                 ConfigParam.KpRpm or ConfigParam.KiRpm or ConfigParam.KdRpm => BitConverter.GetBytes((short)Math.Round(value * 100)),
                 ConfigParam.PolePairs => [(byte)value],
-                ConfigParam.StartupInitialAmplitude or ConfigParam.StartupFinalAmplitude
+                ConfigParam.StartupInitialAmplitude or ConfigParam.StartupFinalAmplitude or ConfigParam.StartupHandoffDuty
                     => BitConverter.GetBytes((ushort)Math.Round(value * 10)),
                 ConfigParam.StartupInitialFrequency or ConfigParam.StartupFinalFrequency or ConfigParam.StartupDuration
                     => BitConverter.GetBytes((uint)Math.Round(value * 1000)),
@@ -954,7 +973,7 @@ public sealed class BridgeTests
             {
                 ConfigParam.KpRpm or ConfigParam.KiRpm or ConfigParam.KdRpm => BitConverter.ToInt16(payload) / 100d,
                 ConfigParam.PolePairs => payload[0],
-                ConfigParam.StartupInitialAmplitude or ConfigParam.StartupFinalAmplitude
+                ConfigParam.StartupInitialAmplitude or ConfigParam.StartupFinalAmplitude or ConfigParam.StartupHandoffDuty
                     => BitConverter.ToUInt16(payload) / 10d,
                 ConfigParam.StartupInitialFrequency or ConfigParam.StartupFinalFrequency or ConfigParam.StartupDuration
                     => BitConverter.ToUInt32(payload) / 1000d,

@@ -85,6 +85,10 @@ sweep.
 `INVALID_STATE` without changing the application state, PWM outputs, or timer
 configuration.
 
+The firmware version is not part of this protocol: it is the USB `bcdDevice`
+(`FIRMWARE_VERSION_BCD` in `usbd_desc.c`, `0x0201` = 2.01), which the host reads
+without opening the device. Builds before it was versioned report 2.00.
+
 ### `GET_STATUS` response payload
 
 | Offset | Type | Meaning |
@@ -168,6 +172,7 @@ the passive zero-crossing diagnostic `FREEWHEEL` state. Existing state values
 | `0x12` | `BEMF_BLANKING_US` | `uint16 us` | yes, `0..200`; `0` disables blanking |
 | `0x13` | `ZC_MAP` | `uint8[3]` (`ch_u, ch_v, ch_w`) | yes, permutation of `{0=PA0, 1=PA1, 2=PB10}`; default `[2, 1, 0]` |
 | `0x14` | `SPEED_RAMP` | `uint16 RPM/s` | yes, `0..20000`; `0` disables the setpoint slew limit (default) |
+| `0x15` | `STARTUP_HANDOFF_DUTY` | `uint16` permille of ARR | yes, `50..1000`; six-step duty applied when the SPWM startup hands off to `RUNNING` (default `450`) |
 | `0xFF` | `ALL` | reset/log only | yes for `RESET_CONFIG`, `LOG_START`, `LOG_STOP` |
 
 Params `0x03..0x05` (legacy `KP/KI/KD`), `0x08 CURRENT_LIMIT` and
@@ -184,9 +189,20 @@ resets only gains to v2 defaults (`KP=0.28`, `KI=1.00`, `KD=0`). V1, V2, and
 V3 flash blocks are validated with their original size and CRC and migrated to
 V4. V1/V2 receive startup defaults of `20% -> 100%`, `2.09 Hz -> 9.28 Hz`, and
 `3 s`; every legacy version receives the compatible blanking default of `0 us`.
-The current block is V6 (`ESCparams` 68 bytes): it appends `speed_ramp_rpm_s`
-(and a reserved `uint16`) to the V5 layout. V5 blocks are migrated verbatim with
-`SPEED_RAMP = 0`, so existing behavior is preserved until a ramp is configured.
+V6 (`ESCparams` 68 bytes) appended `speed_ramp_rpm_s` (and a reserved `uint16`)
+to the V5 layout. V5 blocks are migrated verbatim with `SPEED_RAMP = 0`, so
+existing behavior is preserved until a ramp is configured. The current block is
+V7: same 68-byte layout, the V6 reserved `uint16` becomes
+`startup_handoff_duty_permille`. V6 blocks are read with the same size and CRC
+and migrated with `STARTUP_HANDOFF_DUTY = 450` (the historical fixed 45 %).
+
+`STARTUP_HANDOFF_DUTY` is the six-step duty, as a fraction of the active ARR,
+that `update_pwm_startup_foc()` loads when the SPWM ramp ends and the state
+becomes `RUNNING`. `RUNNING` keeps it constant (the PI only runs in
+`CLOSEDLOOP`), so it sets how hard the motor accelerates until the zero-crossing
+consistency check hands over to the PI, whose integrator is seeded with it. Like
+the other startup params it can only be written in `IDLE`; a fallback from
+`CLOSEDLOOP` to `RUNNING` keeps the last PI duty instead.
 
 When `app_state == CLOSEDLOOP`, changes to `PWM_FREQ`, `KP_RPM`, `KI_RPM`,
 zero `KD_RPM` and `SPEED_RAMP` apply immediately. KD remains blocked until a fresh-sample RPM

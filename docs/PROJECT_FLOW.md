@@ -113,7 +113,7 @@ El arranque activo esta en [`startup.c`](../firmware/Core/Src/startup.c).
 
 Cada update de TIM4 llama a [`HAL_TIM_PeriodElapsedCallback()`](../firmware/Core/Src/isr_callbacks.c), que a su vez llama a [`update_pwm_startup_foc()`](../firmware/Core/Src/startup.c). Esa funcion avanza la fase de las tablas e interpola linealmente amplitud y frecuencia segun tiempo transcurrido. Al completar la duracion configurada detiene la senoidal y pasa a six-step.
 
-El handoff detiene la senoidal, deja un duty inicial de 45%, limpia capturas pendientes, arma el blanking BEMF, prepara six-step y pasa a `RUNNING`.
+El handoff detiene la senoidal, deja el duty inicial configurado en `STARTUP_HANDOFF_DUTY` (param `0x15`, 45% por defecto), limpia capturas pendientes, arma el blanking BEMF, prepara six-step y pasa a `RUNNING`.
 
 Si se detecta `motor_stalled`, o si `RUNNING` dura mas de 4.5 s sin pasar a `READY`, [`handleState()`](../firmware/Core/Src/state_machine.c) corta el PWM durante 0.5 s y relanza [`foc_startup()`](../firmware/Core/Src/startup.c). Este timeout no depende del detector de stall; funciona como watchdog directo del enganche sensorless.
 

@@ -108,7 +108,7 @@ Consecuencia: si un cambio afecta estado observable, casi seguro debe terminar a
 - `Debug.razor`:
   - paso de conmutacion fijo (`STEP_TEST`): selector de los 6 pasos six-step (UV..WV: primera fase PWM, segunda a GND, tercera flotante) con duty 0-30 %. El firmware reutiliza `commutate()` via `bldc_apply_step()`.
   - lazo abierto sinusoidal trifasico (movido desde el Dashboard).
-- `Startup.razor` muestra los cinco parametros fisicos de la rampa de arranque en una tabla (valor activo en el MCU y nuevo valor), aplica en RAM solo los editados, guarda en flash toda la configuracion activa y grafica el perfil de amplitud y frecuencia.
+- `Startup.razor` muestra los cinco parametros fisicos de la rampa de arranque y el duty six-step al pasar a `RUNNING` (`ConfigParam.StartupHandoffDuty`, `0x15`) en una tabla (valor activo en el MCU y nuevo valor), aplica en RAM solo los editados, guarda en flash toda la configuracion activa y grafica el perfil de amplitud y frecuencia.
 - `LoadCurves.razor` configura `LOAD_SWEEP` (escalera o rampa), superpone varias curvas (la actual, guardadas e importadas de CSV), grafica I bus, duty, potencia, dispersion de velocidad o corriente de carga contra una tara, y exporta CSV.
 - `StepResponse.razor` (`/escalon`) configura `STEP_RESPONSE` (punto de operacion, escalon de duty, asentamiento, divisor de muestreo, muestras previas), grafica la velocidad medida con el ajuste de primer orden mas tiempo muerto y calcula K, tau, J (con kt, ke y R ingresados) y KP/KI sugeridos por cancelacion de polo. Exporta CSV.
 
