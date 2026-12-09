@@ -33,7 +33,7 @@ Preguntas guía:
 
 ### 1.3 Polo dominante
 
-- Estimar la constante eléctrica $L/R$ con los valores del `.mlx` ($L = 1{,}63$ mH, $R = 2{,}16\ \Omega$).
+- Estimar la constante eléctrica $L/R$ con los valores medidos ($L \approx 1{,}4$ mH, sección 6.3; $R = 2{,}16\ \Omega$).
 - Compararla con $\tau \approx 0{,}7$ s medido. ¿Cuántas veces más rápido es el polo eléctrico?
 - ¿Por qué, si un polo es mucho más rápido que el otro, se puede despreciar? ¿Qué se supone que "ya terminó" cuando lo despreciamos? (pista: poner $L \to 0$ en la ecuación eléctrica y ver qué queda).
 - Este es el concepto de **polo dominante**: ¿en qué situación dejaría de valer?
@@ -158,7 +158,134 @@ $$
 - ¿Cómo se obtiene $k_e$ de la curva de carga en aire ($d\,V_{bus}$ vs. $\omega$)? ¿Qué es la pendiente y qué es la ordenada al origen?
 - ¿Por qué $V_{bus}/K$ es una **cota** de $k_e$ y no su valor exacto?
 
-### 6.3 Caída del L298N (medición pendiente, opcional)
+### 6.3 Inductancia (medida el 06/12)
+
+**Qué se puede medir.** Con el motor en estrella y sin acceso al neutro, cualquier
+instrumento ve dos fases en serie: se mide la inductancia de línea $L_{LL}$. Si por el
+par U–V circula $i$ ($i_U = i$, $i_V = -i$, $i_W = 0$):
+
+$$
+\lambda_U = L_s i_U + M i_V = (L_s - M)\,i
+\quad\Rightarrow\quad
+v_{UV} = 2R\,i + 2(L_s - M)\frac{di}{dt}
+\quad\Rightarrow\quad
+L_{LL} = 2(L_s - M)
+$$
+
+Con tres bornes no se separan la autoinductancia $L_s$ y la mutua $M$, pero no hace
+falta: en six-step siempre conducen dos fases con corrientes opuestas, que es justo esta
+situación. El valor por fase es $L = L_{LL}/2$, igual que $R = R_{LL}/2$.
+
+**Cuánto importa.** $\tau_e = L/R \approx 0{,}65$ ms contra $\tau \approx 0{,}7$ s del
+escalón de velocidad. En la linealización del `.mlx`, llevar $L$ de 0,8 a 3,2 mH cambia
+la $\tau$ del escalón en 0,2 ms sobre 726 ms y no cambia $K$. Para el modelo de velocidad
+alcanza con ±30 %, y por la misma razón $L$ no se puede identificar con los escalones de
+velocidad.
+
+**Ensayo.** Rotor detenido (sin FCEM). Una fuente de continua se conecta a mano a un borne
+del motor; en serie, del lado de masa, va un shunt $R_{sh} = 0{,}95 \pm 0{,}1\ \Omega$
+(1,2–1,3 Ω leídos menos 0,3 Ω de puntas). Osciloscopio en disparo único:
+
+- CH1 sobre el shunt: $i = v_{sh}/R_{sh}$. El shunt hace falta porque el osciloscopio sólo
+  mide tensiones y $L$ sólo aparece en la evolución de la corriente.
+- CH2 en el borne positivo de la fuente: $v_2$, la tensión realmente aplicada al lazo
+  (cable, contacto, motor y shunt).
+- Masas de las dos puntas en el negativo de la fuente.
+
+Capturas: `curvas_experimentales/inductancia-20261206-DEFAULT2/3/4.csv` (CH1) y
+`...-DEFAULT5-CH2.csv` (CH2 de la misma adquisición que DEFAULT4). DEFAULT2 se adquirió a
+500 mV/div; DEFAULT3 y DEFAULT4, a 200 mV/div.
+
+**Por qué no alcanzó con leer τ.** El primer intento fue medir $\tau$ al 63 % y hacer
+$L_{LL} = \tau\,R_{total}$. Falló por la fuente:
+
+1. $R_{total}$ no es $R_{LL}$: incluye el shunt, el cable, el contacto y la resistencia
+   interna de la fuente, que cayó de 6,3 V en vacío a ~4,6 V con 0,85 A.
+2. La caída de la fuente **no es proporcional a la corriente**. Equivale a ~0,8 Ω a los
+   0,25 ms y a ~2,1 Ω a los 1,1 ms: sigue creciendo cuando la corriente ya casi no cambia.
+   La tensión aplicada no es un escalón y la corriente no es una sola exponencial. En
+   DEFAULT4 la corriente se pasa y después baja, porque la fuente queda por debajo de
+   $R\,i$ (ahí $L\,di/dt < 0$).
+3. Consecuencia: $\tau$ dependía de la ventana de ajuste (DEFAULT4: 240–305 µs; DEFAULT3:
+   400–500 µs). Las capturas tienen la misma pendiente inicial y la misma corriente final,
+   pero distinta forma. En un RL de primer orden eso es imposible (igual $I_\infty = E/R$
+   implica igual $R$ y entonces igual $\tau = L/R$): el lazo cambió durante el transitorio.
+
+**La regresión.** Midiendo a la vez la tensión aplicada y la corriente, la ecuación del
+lazo vale en cada instante, haga lo que haga la fuente:
+
+$$
+v_2 = R\,i + L_{LL}\frac{di}{dt}
+\qquad\Rightarrow\qquad
+L_{LL}(t) = \frac{v_2 - R\,i}{di/dt}
+$$
+
+- $R$ sale del régimen, donde $di/dt \approx 0$: $R = v_2/i \approx 5{,}7\ \Omega$. Es
+  $R_{LL} + R_{sh} = 5{,}28\ \Omega$ más ~0,4 Ω de cable y contacto, así que cierra.
+- $di/dt$ sale de la corriente suavizada (Savitzky–Golay, ventana de 60 µs), para no
+  derivar el ruido del ADC.
+
+| $i$ | $L_{LL}$ | Efecto de $R \pm 0{,}2\ \Omega$ |
+|---|---|---|
+| 0,1–0,25 A | 2,50–2,55 mH | < 1 % |
+| 0,5 A | ~2,0 mH | ± 5 % |
+| 0,8 A | ~1,7 mH | ± 15 % |
+
+Una regresión con una sola $L$ sobre toda la curva da 2,2–2,35 mH según la ventana: es un
+promedio de una $L$ que no es constante. Como control, la pendiente inicial
+($L_{LL} = E\,R_{sh}/(dv_{sh}/dt)_0$, válida porque en $t = 0^+$ no circula corriente y
+ninguna resistencia tiene caída) dio 2,65–2,7 mH en la misma captura, un 5 % arriba.
+
+**Por qué se toma la $L$ de corriente baja.**
+
+1. Es la del punto de operación. Con los parámetros del `.mlx`, la corriente de fase es
+   $I_0 \approx 0{,}08$ A a 1000 rpm y ~0,16 A a 2400 rpm, con carga: dentro de la meseta
+   de 0,1–0,25 A. El modelo se linealiza ahí.
+2. Es la medición más robusta: a corriente baja $R\,i \ll v_2$, así que el resultado casi
+   no depende de $R$ (< 1 % con ±0,2 Ω). A 0,8 A esa misma incertidumbre da ±15 %.
+3. No la afecta el fenómeno que hace bajar $L$, que aparece recién a corriente alta.
+
+**Por qué $L$ baja con la corriente: sin confirmar.** Dos hipótesis:
+
+- Saturación del hierro: después del primer toque el rotor queda alineado con el campo del
+  par, y la corriente suma flujo al del imán.
+- El rotor empieza a girar y su FCEM le quita tensión a la inductancia. Con el imán
+  impulsor montado ($J_1 = 5{,}1\cdot10^{-5}$ kg·m²) la FCEM a 1 ms es de ~5 mV,
+  despreciable; con el motor suelto ($J \sim 10^{-6}$) serían ~0,2 V, suficiente.
+
+Ensayo para separarlas: trabar el rotor y repetir. Si $L$ sigue bajando, es saturación.
+
+**Resultado.**
+
+| Captura | $L_{LL}$ a corriente baja | Método |
+|---|---|---|
+| DEFAULT4 + DEFAULT5 | 2,55 mH | Regresión con $v_2$ medida |
+| DEFAULT3 | 3,0–3,2 mH | Pendiente inicial, con $E = 6{,}2$ V supuesta (sin CH2) |
+
+$$
+L = \frac{L_{LL}}{2} \approx 1{,}4\ \text{mH} \pm 15\ \%
+$$
+
+El ±15 % junta la diferencia entre capturas (~10 %) y la incertidumbre de $R_{sh}$
+(~10 %, que escala $i$ y por lo tanto $L$). No se registró qué par ni en qué posición
+estaba el rotor en cada captura; la diferencia entre DEFAULT3 y DEFAULT4 puede venir de ahí
+(hipótesis). El 1,63 mH que tenía el `.mlx` queda 15 % arriba: no cambia la respuesta de
+velocidad.
+
+Para repetirlo mejor: anotar par y posición del rotor; medir siempre la tensión aplicada
+(CH2) o usar una fuente dura; fijar los V/div antes de disparar, porque el `.bsv` guarda los
+códigos del ADC con la escala de adquisición (`--vdiv` de `bsv_a_csv.py` es esa escala).
+
+Preguntas guía:
+- ¿Por qué la pendiente en $t = 0^+$ no depende de ninguna resistencia, ni siquiera de la
+  de la fuente?
+- Con un escalón ideal y un RL, ¿por qué dos capturas con la misma corriente final tienen
+  que tener la misma $\tau$?
+- ¿Por qué a corriente alta la $L$ calculada es tan sensible a $R$? (mirar el numerador
+  $v_2 - R\,i$).
+- ¿Qué haría falta para medir $L_s$ y $M$ por separado?
+
+### 6.4 Caída del L298N (medición pendiente, opcional)
 
 - La caída propia del L298N: ¿cómo se separa de la resistencia del motor? ¿Para qué serviría (corriente simulada vs. INA219)?
 
@@ -188,7 +315,7 @@ Carga: 266 cm³ de agua a ~20 °C, taza cilíndrica Ø 77,5 mm × 56,4 mm, píld
 |---|---|---|
 | $V_{bus}$ | 12,3 V | INA219 |
 | $R_{fase}$ | 2,16 Ω | Multímetro: UV 4,35 / UW 4,45 / VW 4,175 Ω, puntas restadas |
-| $L$ | 1,63 mH | `.mlx` |
+| $L$ | ≈ 1,4 mH ± 15 % ($L_{LL}$ 2,55–3,1 mH a corriente baja) | Escalón RL con osciloscopio y regresión con la tensión aplicada, 06/12 (sección 6.3). En el `.mlx` desde el 08/12 |
 | $k_{e,LL}$ | ≈ 0,016 V·s/rad | Curva de carga en aire |
 | $J_1$ | ≈ 5,2·10⁻⁵ kg·m² | Escalón en vacío |
 | $J_2$ | ≈ 1,7·10⁻⁷ kg·m² | Geometría de la píldora |
