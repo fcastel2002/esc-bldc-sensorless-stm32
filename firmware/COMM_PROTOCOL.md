@@ -85,6 +85,10 @@ sweep.
 `INVALID_STATE` without changing the application state, PWM outputs, or timer
 configuration.
 
+The firmware version is not part of this protocol: it is the USB `bcdDevice`
+(`FIRMWARE_VERSION_BCD` in `usbd_desc.c`, `0x0201` = 2.01), which the host reads
+without opening the device. Builds before it was versioned report 2.00.
+
 ### `GET_STATUS` response payload
 
 | Offset | Type | Meaning |
