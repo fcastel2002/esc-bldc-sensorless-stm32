@@ -52,7 +52,8 @@ Control y Sistemas}
 
 \begin{document}
 \maketitle
-\tableofcontents
+\vspace{-1cm}
+{\small\tableofcontents}
 \newpage
 
 % =====================================================================
@@ -67,10 +68,10 @@ el imán impulsor; su campo atraviesa la base y arrastra una barra agitadora
 imantada que apoya en el fondo del recipiente (figura~\ref{fig:esquema}).
 
 La carga mecánica que ve el motor no es fija. El par que el fluido opone a la
-barra depende de la viscosidad, del volumen y de la geometría del recipiente y
-de la barra. Si el mando fija la tensión aplicada al motor (lazo abierto), un
-aumento de viscosidad reduce la velocidad de agitación y el resultado deja de
-ser repetible entre ensayos. Un lazo de velocidad corrige este efecto: el
+barra depende de su densidad, de su viscosidad, del volumen y de la geometría del
+recipiente y de la barra. Si el mando fija la tensión aplicada al motor (lazo
+abierto), con un fluido más denso o más viscoso la velocidad de agitación baja y el
+resultado deja de ser repetible entre ensayos. Un lazo de velocidad corrige este efecto: el
 controlador aumenta la tensión aplicada hasta recuperar la velocidad pedida.
 
 El trabajo se apoya en una maqueta desarrollada previamente~\cite{castel-esc}: un controlador
@@ -125,7 +126,7 @@ agitadora.
   \draw[rojo, dashed] (0.85,2.0) -- (0.6,2.55);
   % --- Rótulos ---
   \draw[guia] (1.5,3.7) -- (2.9,4.45) node[rotulo] {\textbf{Fluido}: par resistente
-    $T_L$, crece con la viscosidad y con $\omega_2$};
+    $T_f$, depende del líquido y crece con $\omega_2$};
   \draw[guia] (0.8,2.72) -- (2.9,3.4) node[rotulo] {\textbf{Barra agitadora}: gira a
     $\omega_2$, {\color{rojo}no se mide}};
   \draw[guia] (0.73,2.28) -- (2.9,2.35) node[rotulo] {\textbf{Acople magnético}:
@@ -134,7 +135,7 @@ agitadora.
     giran a $\omega_1$, estimada con la FCEM};
   % --- Perturbación ---
   \draw[->, thick, rojo] (0.9,5.55) node[above, font=\footnotesize, text=rojo]
-    {cambio de fluido (viscosidad)} -- (0.9,3.75);
+    {cambio de fluido} -- (0.9,3.75);
   % --- Electrónica ---
   \node[bloque] (ctrl) at (-5.7,3.3) {Controlador\\(STM32F103)};
   \node[bloque] (pte) at (-5.7,0.7) {Etapa de potencia\\(2\,$\times$\,L298N)};
@@ -147,7 +148,7 @@ agitadora.
 \end{tikzpicture}
 \caption{Esquema del agitador y variables del problema. El controlador dispone
 sólo de $\hat\omega_1$, estimada a partir de la FCEM; la velocidad de la barra
-$\omega_2$ y el par del fluido $T_L$ no se miden.}
+$\omega_2$ y el par del fluido $T_f$ no se miden.}
 \label{fig:esquema}
 \end{figure}
 
@@ -155,7 +156,7 @@ $\omega_2$ y el par del fluido $T_L$ no se miden.}
 
 El objetivo general es mantener la velocidad de agitación en el valor de
 consigna frente a los cambios de carga que producen las variaciones de
-viscosidad del fluido, dentro del rango de operación del equipo. Para ello se
+densidad y viscosidad del fluido, dentro del rango de operación del equipo. Para ello se
 plantean los siguientes objetivos específicos:
 \begin{itemize}
   \item Caracterizar el motor y la etapa de potencia mediante mediciones
@@ -226,7 +227,7 @@ angular entre ambos imanes y actúa también como carga sobre el motor.
 
 La única realimentación es la velocidad del motor, obtenida a partir de los
 cruces por cero de la FCEM. Esta medición llega con retardo y desaparece por
-debajo de $n_{\mathrm{ciego}}$ (apartado~\ref{sec:medicion}). La viscosidad del
+debajo de $n_{\mathrm{ciego}}$ (apartado~\ref{sec:medicion}). Un cambio de
 fluido entra al lazo como una perturbación de carga.
 
 \begin{figure}[ht]
@@ -263,7 +264,7 @@ fluido entra al lazo como una perturbación de carga.
   \draw[senal] ([yshift=0.22cm]aco.east) -- node[above, lbl] {$T_c$} ([yshift=0.22cm]bar.west);
   \draw[senal] ([yshift=-0.22cm]bar.west) -- node[below, lbl] {$\omega_2$} ([yshift=-0.22cm]aco.east);
   % --- Perturbación ---
-  \draw[senal, draw=rojo] (bar.north |- 0,1.5) node[above, lbl, text=rojo] {viscosidad}
+  \draw[senal, draw=rojo] (bar.north |- 0,1.5) node[above, lbl, text=rojo] {cambio de fluido}
     -- (bar.north);
   % --- Realimentación ---
   \draw[senal, draw=acento!70!black] (mot.south) -- node[right, lbl] {FCEM}
@@ -290,8 +291,7 @@ El microcontrolador STM32F103C8T6 genera el PWM de las tres fases a
 se aprovechan tres medios puentes, uno por fase. El L298N es un puente de
 transistores bipolares con diodos de libre circulación externos. Se alimenta
 desde un bus de continua de \SI{12,3}{V}; sus transistores tienen una caída de
-tensión propia que, por ser aproximadamente constante, no interviene en el
-modelo de pequeña señal (apartado~\ref{sec:lineal}).
+tensión propia aproximadamente constante.
 
 El motor se conmuta en seis pasos por período eléctrico (\emph{six-step}). En
 cada paso conducen dos fases en serie y la tercera queda flotante; el ciclo de
@@ -303,37 +303,18 @@ la conmutación queda sincronizada con el rotor y el control de velocidad actúa
 sólo a través de $d$.
 
 Como por debajo de $n_{\mathrm{ciego}}$ no hay cruces por cero, el motor arranca
-en lazo abierto y pasa por tres modos de operación:
-\begin{enumerate}
-  \item \textbf{Arranque senoidal.} Se aplican tres tensiones senoidales (SPWM)
-    cuya frecuencia eléctrica sube de \SI{2,09}{Hz} a \SI{9,28}{Hz} y cuya
-    amplitud sube del \SI{20}{\percent} al \SI{100}{\percent} en \SI{3}{s}. El
-    rotor sigue al campo giratorio como un motor síncrono y llega a unas
-    \SI{280}{rpm}.
-  \item \textbf{\emph{Six-step} sin lazo de velocidad.} Se pasa a la
-    conmutación por cruces por cero con un ciclo de trabajo fijo del
-    \SI{45}{\percent}, y el motor acelera.
-  \item \textbf{Lazo cerrado.} Cuando los cruces por cero se vuelven regulares
-    (cuatro intervalos seguidos que difieren menos de un \SI{25}{\percent} de su
-    promedio), entra el PI con el integrador precargado, para que $d$ no salte.
-\end{enumerate}
-Si el lazo no se cierra en \SI{4,5}{s}, o si dejan de llegar cruces por cero
-durante \SI{200}{ms}, el ESC corta el PWM y repite el arranque.
+en lazo abierto, con tres tensiones senoidales de frecuencia creciente. Después
+pasa a \emph{six-step} con un ciclo de trabajo fijo y, cuando los cruces por cero
+se vuelven regulares, entra el PI. Los detalles del arranque y de la conmutación
+se describen en~\cite{castel-esc}.
 
 \subsection{Medición de velocidad y de corriente de bus}\label{sec:medicion}
 
-Cada fase se compara contra un neutro virtual, formado por tres resistencias de
-\SI{10}{k\ohm}, después de un filtro RC (\SI{10}{k\ohm}, \SI{47}{nF}) que atenúa
-el ruido de conmutación. Los comparadores LM339~\cite{lm339} tienen histéresis y
-salida a colector abierto, compatible con los \SI{3,3}{V} del microcontrolador,
-que los lee de forma sincronizada con el PWM. Los detalles del detector se
-describen en~\cite{castel-esc}.
-
-En \emph{six-step} el instante ideal de conmutación está \SI{30}{\degree}
-eléctricos después del cruce por cero de la fase flotante. Teniendo en cuenta
-que el filtro pasa bajos y la histéresis del comparador ya atrasan la detección,
-el firmware conmuta \SI{15}{\degree} después del cruce detectado; el valor se
-eligió porque con él se observó empíricamente una mejora.
+Los cruces por cero se detectan con comparadores LM339~\cite{lm339}, que comparan
+cada fase filtrada contra un neutro virtual. Como el filtro y la histéresis
+atrasan la detección, el firmware conmuta \SI{15}{\degree} después del cruce, en
+lugar de los \SI{30}{\degree} ideales; con ese valor se observó empíricamente una
+mejora~\cite{castel-esc}.
 
 Entre dos cruces por cero consecutivos de una misma fase transcurre medio
 período eléctrico. Con $p$ pares de polos y la velocidad $n$ en rpm,
@@ -410,24 +391,9 @@ resultados.
 \label{tab:resistencia}
 \end{table}
 
-Cada lectura de línea es la suma de dos fases ($R_{UV} = R_U + R_V$, y así con
-los otros pares). Resolviendo ese sistema,
-\begin{equation}
-  R_U = \frac{R_{UV} + R_{UW} - R_{VW}}{2} = \SI{2,31}{\ohm},
-  \qquad R_V = \SI{2,04}{\ohm},
-  \qquad R_W = \SI{2,14}{\ohm}.
-\end{equation}
-El exceso aparece en los dos pares que comparten el borne U, lo que indica una
-resistencia adicional en esa fase o en su conexión; la diferencia con la media
-llega al \SI{7}{\percent}.
-
-Cada par conduce en dos de los seis pasos, así que a lo largo de una vuelta
-eléctrica el puente ve las tres resistencias de línea por igual. Para el modelo,
-que describe valores medios, se adopta el promedio $R_{LL} = \SI{4,33}{\ohm}$
-($R = \SI{2,16}{\ohm}$ por fase). La diferencia entre pares sólo produce una
-ondulación dentro de cada vuelta eléctrica, mucho más rápida que la dinámica
-mecánica. La resolución del multímetro, \SI{0,1}{\ohm}, acota cada lectura en
-\SI{\pm 0,05}{\ohm}, por debajo de la diferencia entre pares.
+Cada par conduce en dos de los seis pasos, de modo que en una vuelta eléctrica el
+puente ve las tres resistencias por igual. El modelo describe valores medios y
+adopta el promedio, $R_{LL} = \SI{4,33}{\ohm}$ ($R = \SI{2,16}{\ohm}$ por fase).
 
 \subsection{Inductancia de fase}\label{sec:inductancia}
 
@@ -453,27 +419,30 @@ en su valor no cambia la respuesta de velocidad.
 
 Con el motor desconectado del puente, se lo hizo girar con un taladro acoplado
 al eje y se registró con el osciloscopio la tensión entre dos bornes. Sin
-corriente, esa tensión es la FCEM de línea. La figura~\ref{fig:fcem} muestra la
-pantalla del osciloscopio en una primera prueba, a unas \SI{480}{rpm}. La medición
-de $k_{LL}$ se hizo con otra captura del mismo ensayo, guardada como datos, que dura
-\SI{160}{ms} y tiene \num{64000} muestras. Su frecuencia eléctrica, obtenida de
-los cruces por cero, es $f_e = \SI{15,26}{Hz}$, que con $p = 2$ corresponde a
+corriente, esa tensión es la FCEM de línea. La captura
+(figura~\ref{fig:fcem}) dura \SI{160}{ms}, con \num{64000} muestras. La
+frecuencia eléctrica, obtenida de los cruces por cero, es
+$f_e = \SI{15,26}{Hz}$, que con $p = 2$ corresponde a
 $\omega = 2\pi f_e/p = \SI{47,95}{rad/s}$ (\SI{458}{rpm}). Los semiperíodos no
 muestran ninguna tendencia a lo largo de la captura, de modo que la velocidad
 se mantuvo constante.
 
 \begin{figure}[ht]
 \centering
-\begin{tikzpicture}[x=0.00095\linewidth, y=0.00095\linewidth]
-  \node[anchor=south west, inner sep=0pt] at (0,0)
-    {\includegraphics[width=0.76\linewidth]{figuras/fcem_osciloscopio.png}};
-  \fill[white, opacity=0.3] (513,0) rectangle (539,400);
-  \node[font=\scriptsize, text=white, anchor=north] at (526,398)
-    {\SIrange{60}{120}{\degree}};
+\begin{tikzpicture}
+  \begin{axis}[estilo, width=0.9\linewidth, height=5cm,
+      xmin=0, xmax=160, ymin=-1.1, ymax=1.25, xtick={0,40,80,120,160},
+      xlabel={$t$ [ms]}, ylabel={FCEM de línea [V]}, axis on top]
+    \fill[acento!15] (axis cs:67.03,-1.1) rectangle (axis cs:78.27,1.25);
+    \draw[acento!70!black, thick] (axis cs:67.03,0.780) -- (axis cs:78.27,0.780);
+    \node[font=\scriptsize, text=acento!70!black, anchor=south] at (axis cs:72.65,1.0)
+      {\SIrange{60}{120}{\degree}};
+    \addplot[azul, thick] table[x=t_ms, y=v] {datos/fcem.dat};
+  \end{axis}
 \end{tikzpicture}
-\caption{FCEM de línea en la pantalla del osciloscopio, a \SI{20}{ms} y
-\SI{500}{mV} por división. La franja, agregada sobre la captura, marca la ventana
-de conducción de la conmutación ideal en un semiciclo.}
+\caption{FCEM de línea a \SI{458}{rpm}. La franja marca la ventana de
+conducción de la conmutación ideal en un semiciclo, y la línea horizontal, la
+FCEM media en ella.}
 \label{fig:fcem}
 \end{figure}
 
@@ -494,31 +463,13 @@ El retardo de conmutación del firmware (apartado~\ref{sec:medicion}) acerca la
 conmutación real a la ideal, de modo que esa ventana representa lo que
 aprovecha el puente. La curva de carga en aire (apartado~\ref{sec:curvas})
 ofrece un control independiente. En
-régimen, $d\,V_{\mathrm{bus}} = R_{LL}\,I + k_{LL}\,\omega + V_0$, donde $V_0$
-es la caída del puente; si la corriente varía poco con la velocidad, la
-pendiente de $d\,V_{\mathrm{bus}}$ en función de $\omega$ es $k_{LL}$. La
-tabla~\ref{tab:ke} compara los valores.
+régimen, $d\,V_{\mathrm{bus}} = R\,I + k_{LL}\,\omega + V_0$, donde $R$ es
+la resistencia del lazo y $V_0$ la caída del puente; si la corriente varía poco con la velocidad, la
+pendiente de $d\,V_{\mathrm{bus}}$ en función de $\omega$ es $k_{LL}$.
 
-\begin{table}[ht]
-\centering
-\small
-\begin{tabular}{lc}
-  \toprule
-  Método & $k_{LL}$ [\si{V.s/rad}] \\
-  \midrule
-  Osciloscopio, pico & 0,0194 \\
-  Osciloscopio, media en \SIrange{60}{120}{\degree} & 0,0163 \\
-  Curva de carga en aire, \SIrange{1000}{1500}{rpm} & 0,0161 \\
-  \bottomrule
-\end{tabular}
-\caption{Constante de FCEM de línea según el método.}
-\label{tab:ke}
-\end{table}
-
-Para el modelo se adopta $k_{LL} = \SI{0,016}{V.s/rad}$, la media en la
-ventana ideal. La curva en aire coincide dentro de un \SI{2}{\percent}. Es un
-control y no una medición exacta, porque su pendiente también recoge la
-variación de la corriente con la velocidad.
+El osciloscopio da \SI{0,0163}{V.s/rad} y la curva de carga, \SI{0,0161}{V.s/rad}.
+Para el modelo se adopta $k_{LL} = \SI{0,016}{V.s/rad}$. La curva es sólo un control,
+porque su pendiente también recoge la variación de la corriente con la velocidad.
 
 \subsection{Resumen de parámetros}
 
@@ -587,7 +538,7 @@ de los rodamientos y $T_c$ es el par que transmite el acople magnético.
 La barra agitadora es una segunda inercia, unida al imán impulsor sólo por el
 campo magnético:
 \begin{equation}
-  J_2\,\frac{d\omega_2}{dt} = T_c - T_f(\omega_2, \mu).
+  J_2\,\frac{d\omega_2}{dt} = T_c - T_f(\omega_2, \rho, \mu).
   \label{eq:barra}
 \end{equation}
 El par del acople depende del ángulo $\delta = \theta_1 - \theta_2$ entre el
@@ -595,9 +546,11 @@ imán impulsor y la barra; para dos imanes dipolares es aproximadamente
 $T_c = T_{\max}\sin\delta$. Para ángulos chicos el acople se comporta como un
 resorte de rigidez $T_{\max}$, y si la carga pide más que $T_{\max}$ la barra se
 desacopla (apartado~\ref{sec:alcance}). $T_f$ es el par resistente del fluido,
-que incluye el roce de la barra con el fondo del vaso. Crece con la velocidad y
-con la viscosidad $\mu$: a baja velocidad es aproximadamente proporcional a
-$\mu\,\omega_2$, y su forma cambia cuando aparece el vórtice
+que incluye el roce de la barra con el fondo del vaso. Crece con la
+velocidad, con la densidad $\rho$ y con la viscosidad $\mu$. Cuál de las dos
+propiedades pesa más depende del flujo: si es laminar, $T_f$ es aproximadamente
+proporcional a $\mu\,\omega_2$; si es turbulento, domina la densidad
+(apartado~\ref{sec:desenganche}). Su forma también cambia cuando aparece el vórtice
 (apartado~\ref{sec:resultados-escalon}).
 
 Con la geometría de la barra (\SI{23}{mm} de largo, \SI{7,7}{mm} de diámetro y
@@ -613,11 +566,11 @@ la dinámica de velocidad. En la escala de tiempo que interesa al control,
 $\omega_2 \approx \omega_1 = \omega$, y al sumar \eqref{eq:rotor} y
 \eqref{eq:barra} el par del acople se cancela:
 \begin{equation}
-  J\,\frac{d\omega}{dt} = k\,i - T_r(\omega, \mu),
+  J\,\frac{d\omega}{dt} = k\,i - T_r(\omega, \rho, \mu),
   \qquad
   J = J_1 + J_2,
   \qquad
-  T_r = B_1\,\omega + T_f(\omega, \mu).
+  T_r = B_1\,\omega + T_f(\omega, \rho, \mu).
   \label{eq:mecanica}
 \end{equation}
 La carga queda representada por su par resistente $T_r$; su inercia es
@@ -627,17 +580,18 @@ confirma esta reducción.
 \subsection{Linealización y modelo reducido}\label{sec:lineal}
 
 El modelo se linealiza alrededor de un punto de operación en régimen
-$(d_0, \omega_0, \mu_0)$. Para pequeñas variaciones,
+$(d_0, \omega_0, \rho_0, \mu_0)$. Para pequeñas variaciones,
 \begin{equation}
   \Delta T_r = B\,\Delta\omega + \Delta T_L,
   \qquad
   B = \left.\frac{\partial T_r}{\partial \omega}\right|_0,
   \qquad
-  \Delta T_L = \left.\frac{\partial T_r}{\partial \mu}\right|_0 \Delta\mu.
+  \Delta T_L = \left.\frac{\partial T_r}{\partial \rho}\right|_0 \Delta\rho
+    + \left.\frac{\partial T_r}{\partial \mu}\right|_0 \Delta\mu.
 \end{equation}
 $B$ es la pendiente del par resistente en el punto de operación, rodamientos y
 fluido juntos, y $\Delta T_L$ es el par adicional que produce un cambio de
-viscosidad: la perturbación que el lazo debe rechazar. La caída $V_0$ es
+fluido: la perturbación que el lazo debe rechazar. La caída $V_0$ es
 constante y desaparece en pequeña señal, igual que cualquier par constante, como
 la fricción seca.
 
@@ -695,21 +649,19 @@ La figura~\ref{fig:planta} muestra el diagrama de bloques correspondiente.
   \draw[senal] (ke.west) -| node[pos=0.25, below, lbl] {FCEM} (s1.south);
 \end{tikzpicture}
 \caption{Modelo lineal de la planta. La FCEM cierra un lazo interno que actúa
-como amortiguamiento; el cambio de viscosidad entra como un par de perturbación.}
+como amortiguamiento; el cambio de fluido entra como un par de perturbación.}
 \label{fig:planta}
 \end{figure}
 
 La planta es de primer orden, con la misma constante de tiempo para la entrada y
 para la perturbación. Con los valores de la sección~\ref{sec:caracterizacion},
-$k^2/R_{LL} \approx \SI{5,9e-5}{N.m.s/rad}$. Un cambio de viscosidad actúa de dos
+$k^2/R_{LL} \approx \SI{5,9e-5}{N.m.s/rad}$. Un cambio de fluido actúa de dos
 maneras: como el par $\Delta T_L$ y como un cambio de $B$, que modifica $K$ y
 $\tau$. Cuánto cambian depende del peso de $B$ frente a $k^2/R$, que se evalúa
 en la sección~\ref{sec:identificacion}. $K$ está en \si{rad/s} por unidad de
 ciclo de trabajo; multiplicada por $60/2\pi$ queda en \si{rpm}.
 
-El modelo vale mientras la barra siga acoplada y la corriente no se anule. Si
-$d$ baja lo suficiente para que la FCEM supere a $v$, el puente no puede
-invertir la corriente: la corriente se anula y el motor sólo se frena por $B$
+El modelo vale mientras la barra siga acoplada y la corriente no se anule
 (apartado~\ref{sec:limitaciones}).
 
 % =====================================================================
@@ -849,8 +801,10 @@ De~\eqref{eq:planta}, con $K$ en \si{rad/s} por unidad de ciclo de trabajo,
 El último cociente es la fracción del amortiguamiento total que aporta la FCEM, y
 no depende de $R$. Con $k = \SI{0,016}{V.s/rad}$ y $V_{\mathrm{bus}} =
 \SI{12,3}{V}$, en los escalones de subida a \SI{1000}{rpm} vale $0{,}89$ en aire y
-$0{,}80$ con agua: casi todo el amortiguamiento es de origen eléctrico, y el agua
-agrega alrededor de un \SI{10}{\percent} a $B_t$. Por eso un cambio de viscosidad
+$0{,}80$ con agua: la mayor parte del amortiguamiento es de origen eléctrico. El agua
+duplica el rozamiento mecánico $B$, pero como este es la parte menor, $B_t$ aumenta
+sólo alrededor de un \SI{10}{\percent}. Ese aumento alcanza para reducir visiblemente
+el sobrepaso en lazo cerrado. Aun así, un cambio de fluido
 modifica poco $K$ y $\tau$, y actúa sobre todo como el par de perturbación
 $\Delta T_L$ del diagrama de la figura~\ref{fig:planta}.
 
@@ -942,12 +896,11 @@ V_0$. Las curvas se usan de tres maneras.
     resistencia del motor más la del puente.
   \item \textbf{Caída del puente.} $V_0$ no se puede separar de $R\,i$ con
     estos datos: la ordenada al origen de la curva en aire, \SI{1,5}{V},
-    contiene las dos. Como $V_0$ es constante, no interviene en el modelo de
-    pequeña señal (apartado~\ref{sec:lineal}).
+    contiene las dos.
 \end{itemize}
 
 En aire la barra se desacopló a unas \SI{1600}{rpm}, mientras que con agua
-siguió acoplada hasta \SI{3900}{rpm}, la máxima velocidad ensayada. En la curva
+siguió acoplada hasta unas \SI{3900}{rpm}. En la curva
 en aire el desacople casi no se nota, porque en aire la barra carga muy poco al
 motor. Probablemente el agua amortigua la oscilación de la barra alrededor del
 imán, la resonancia del acople del apartado~\ref{sec:modelo-carga}, que en aire
@@ -955,30 +908,12 @@ no tiene casi amortiguamiento.
 
 \subsection{Limitaciones del modelo lineal}\label{sec:limitaciones}
 
-\begin{itemize}
-  \item \textbf{Asimetría entre subida y bajada.} Con la misma $K$, la bajada
-    es 1,4 veces más lenta en aire y 1,5 veces con agua, y empieza con un
-    retardo aparente de \SIrange{65}{80}{ms}, contra menos de \SI{40}{ms} en la
-    subida. El modelo supone que el par puede bajar tan rápido como sube, pero el
-    puente no puede invertir la corriente para frenar
-    (apartado~\ref{sec:lineal}): durante parte de la bajada el motor sólo se
-    frena por el par resistente. Para el control, la planta es más lenta cuando
-    la velocidad debe bajar, con $\tau$ de hasta \SI{0,93}{s}.
-  \item \textbf{Desacople de la barra.} La barra se desacopla si la carga pide
-    más par del que transmite el acople, o si oscila alrededor del imán sin
-    amortiguamiento suficiente (apartado~\ref{sec:curvas}). Ahí
-    el modelo deja de valer y la velocidad del motor ya no representa la de la
-    barra. En aire ocurrió a unas \SI{1600}{rpm}; con agua no ocurrió hasta
-    \SI{3900}{rpm}, la máxima velocidad ensayada. Con un líquido que cargue más
-    sí limita el rango de trabajo (apartado~\ref{sec:desenganche}).
-  \item \textbf{Dinámica del fluido.} El agua tiene su propia dinámica, que el
-    primer orden no representa (apartado~\ref{sec:inercia}). Su efecto en los
-    ensayos es del orden de la incerteza de $J$.
-  \item \textbf{Tiempo muerto.} El retardo ajustado, de una o dos muestras, no
-    se puede resolver con el muestreo del ensayo. El retardo que importa para el
-    lazo es el de la medición de velocidad, que se trata en el
-    apartado~\ref{sec:estructura-lazo}.
-\end{itemize}
+El modelo describe las subidas de velocidad con la barra acoplada. En las bajadas
+la ganancia es la misma, pero $\tau$ es mayor (tabla~\ref{tab:escalones}), por la
+limitación del puente señalada en el apartado~\ref{sec:alcance}. El desacople
+limita la velocidad según el líquido y se trata en el
+apartado~\ref{sec:desenganche}. El retardo que importa para el lazo es el de la
+medición de velocidad (apartado~\ref{sec:estructura-lazo}).
 
 En resumen, con agua a \SI{1000}{rpm} la planta nominal tiene
 $K \approx \SI{5900}{rpm}$ por unidad de ciclo de trabajo (\SI{618}{rad/s}) y
@@ -1008,8 +943,7 @@ fluido. Se pide:
   \item un margen de fase de al menos \SI{45}{\degree} en todo el rango de
     incerteza de la planta.
 \end{itemize}
-El frenado no se especifica: el puente no puede invertir la corriente, de modo
-que ninguna elección de ganancias permite controlarlo.
+El frenado no se especifica, porque el puente no permite controlarlo.
 
 \subsection{Justificación del modelo de diseño}\label{sec:justificacion}
 
@@ -1020,7 +954,7 @@ El controlador se diseña con la planta de primer orden~\eqref{eq:planta} y un
 unitaria en unos \SI{8}{rad/s}. Lo que el modelo omite es mucho más rápido: el polo
 eléctrico está en $R/L_{LL} \approx \SI{2000}{rad/s}$, y la resonancia del acople,
 con el $T_{\max}$ que se estima en el apartado~\ref{sec:desenganche}, en
-$\sqrt{T_{\max}/J_2} \approx \SI{110}{rad/s}$. Ninguno de los dos llega a
+$\sqrt{T_{\max}/J_2} \approx \SI{120}{rad/s}$. Ninguno de los dos llega a
 manifestarse en la banda en que trabaja el lazo. El retardo de la medición, en
 cambio, sí pesa y se incluye.
 
@@ -1153,14 +1087,11 @@ desfavorable todavía cumple los \SI{45}{\degree}.
   $K$ [\si{rpm}] & $\tau$ [\si{s}] & Fase & Ganancia & Fase & Ganancia \\
   \midrule
   5900 (nominal) & 0,57 & \SI{69}{\degree} & \SI{18,6}{dB} & \SI{53}{\degree} & \SI{10,6}{dB} \\
-  5540 & 0,48 & \SI{71}{\degree} & \SI{17,6}{dB} & \SI{53}{\degree} & \SI{9,7}{dB} \\
-  5540 & 0,67 & \SI{67}{\degree} & \SI{20,5}{dB} & \SI{54}{\degree} & \SI{12,5}{dB} \\
   7300 & 0,48 & \SI{68}{\degree} & \SI{15,2}{dB} & \SI{46}{\degree} & \SI{7,3}{dB} \\
-  7300 & 0,67 & \SI{67}{\degree} & \SI{18,1}{dB} & \SI{50}{\degree} & \SI{10,1}{dB} \\
   \bottomrule
 \end{tabular}
 \caption{Márgenes de fase y de ganancia con $K_p = 1{,}5$ y
-$K_i = \SI{5}{s^{-1}}$, en los extremos de la incerteza de la planta.}
+$K_i = \SI{5}{s^{-1}}$: planta nominal y extremo más desfavorable de la incerteza.}
 \label{tab:margenes}
 \end{table}
 
@@ -1181,14 +1112,13 @@ límites, y así el integrador no sigue acumulando error cuando la salida satura
 
 El PI compensa el par de cualquier líquido mientras la barra siga al imán. El
 desenganche le pone un límite distinto, que no depende de las ganancias y que el
-lazo no puede ver. La propuesta es anticiparlo: medir cuánto carga el líquido a
-velocidades seguras y calcular a qué velocidad $n_{\mathrm{dec}}$ esa carga
-alcanzaría el máximo que transmite el acople. La hipótesis es que, con líquido,
-la barra se suelta siempre al mismo par, $T_f(n_{\mathrm{dec}}) = T_{\max}$. No se
-aplica al vaso vacío, donde se suelta con mucho menos carga
-(apartado~\ref{sec:curvas}).
+lazo no puede ver. La propuesta es anticiparlo: con la densidad y la viscosidad de
+un líquido, calcular a qué velocidad $n_{\mathrm{dec}}$ su par alcanzaría el máximo
+que transmite el acople. La hipótesis es que $T_{\max}$ es propio del imán: con
+líquido, la barra se suelta siempre al mismo par. No se aplica al vaso vacío, donde
+se suelta con mucho menos carga (apartado~\ref{sec:curvas}).
 
-\paragraph{Par del líquido.} En régimen, $d\,V_{\mathrm{bus}} - k\,\omega$ es la
+\paragraph{Par medido.} En régimen, $d\,V_{\mathrm{bus}} - k\,\omega$ es la
 suma de la caída del puente y de $R\,i$. En aire, con la barra acoplada, ese
 valor es casi constante, $V_a = \SI{1,54}{V}$: es lo que cuesta girar sin
 líquido. Lo que excede a $V_a$ se debe al líquido, y
@@ -1196,109 +1126,126 @@ líquido. Lo que excede a $V_a$ se debe al líquido, y
   T_f(n) = \frac{k}{R}\left(d\,V_{\mathrm{bus}} - k\,\omega - V_a\right).
   \label{eq:par-fluido}
 \end{equation}
+Como referencia se usa el agua, cuya curva está medida hasta el desenganche, que
+ocurre a unas \SI{3900}{rpm}. Entre \SIlist{1250;3900}{rpm} se ajusta bien con una recta
+$T_{\mathrm{agua}} = a\,n + b$, con $a = \SI{0,70}{mN.m}$ cada \SI{1000}{rpm} y
+$b = \SI{-0,40}{mN.m}$. Su valor a \SI{3900}{rpm} es el par máximo del acople:
+$T_{\max} \approx \SI{2,3}{mN.m}$.
 
-\paragraph{Extrapolación.} Se ajusta una recta $T_f = a\,n + b$ entre
-\SIlist{1250;2050}{rpm} y se la prolonga. La curva con \SI{266}{cm^3} de agua permite
-probarlo, porque llega más lejos: a \SI{3900}{rpm} la recta predice
-\SI{2,2}{mN.m} y el valor medido es \SI{2,4}{mN.m}, un \SI{9}{\percent} de error.
-Una ley cuadrática, que es la de un líquido en reposo agitado en régimen turbulento,
-predice \SI{4,0}{mN.m}. Una explicación posible es que el líquido gira en parte
-con la barra, y por eso la frena menos.
-
-\paragraph{Par máximo.} Con la solución de azúcar, subiendo la consigna en
-forma progresiva, la barra se desenganchó a unas \SI{2800}{rpm}. La recta da a esa
-velocidad $T_{\max} \approx \SI{2,1}{mN.m}$. La velocidad de desenganche de otro
-líquido se predice con
+\paragraph{Par de otro líquido.} El par de un agitador se expresa con el número de
+potencia $N_p$~\cite{rushton}: $T_f \propto N_p\,\rho\,n^2$. $N_p$ depende del número
+de Reynolds, $Re \propto \rho\,n/\mu$, y, por el vórtice, también de la velocidad. En
+flujo laminar $N_p \propto 1/Re$, y en flujo turbulento es constante. Entre esos
+extremos se supone $N_p \propto Re^{-\alpha}$, con $\alpha$ entre 0 (domina la
+densidad) y 1 (domina la viscosidad). Al comparar dos líquidos a igual velocidad, con
+la misma barra, vaso y volumen, todo lo demás se cancela:
 \begin{equation}
-  n_{\mathrm{dec}} = \frac{T_{\max} - b}{a}.
+  \lambda = \frac{T_f}{T_{\mathrm{agua}}}
+  = \left(\frac{\rho}{\rho_{\mathrm{agua}}}\right)^{1-\alpha}
+    \left(\frac{\mu}{\mu_{\mathrm{agua}}}\right)^{\alpha}.
+  \label{eq:lambda}
+\end{equation}
+La solución de azúcar es \num{1,17} veces más densa que el agua y \num{5,7} veces más
+viscosa. Comparando las dos curvas de \SI{300}{cm^3}, entre \SIlist{1250;2050}{rpm}, su
+par resultó $\lambda = \num{1,30}$ veces mayor. De ahí sale $\alpha \approx \num{0,07}$,
+cerca del extremo turbulento: en este rango el par depende casi sólo de la densidad.
+
+\paragraph{Velocidad de desenganche.} Suponiendo que $\lambda$ se mantiene a mayor
+velocidad, el líquido llega a $T_{\max}$ cuando
+$\lambda\,(a\,n_{\mathrm{dec}} + b) = T_{\max}$, es decir,
+\begin{equation}
+  n_{\mathrm{dec}} = \frac{T_{\max}/\lambda - b}{a}.
   \label{eq:ndec}
 \end{equation}
+La tabla~\ref{tab:desenganche} muestra los resultados. La solución de azúcar permite
+validar el método, porque su desenganche no se usó en el cálculo: se predicen
+\SI{3130}{rpm} y en el banco, subiendo la consigna en forma progresiva, se soltó a
+unas \SI{2800}{rpm} (figura~\ref{fig:desenganche}). El error es de un
+\SI{12}{\percent}.
 
 \begin{figure}[ht]
 \centering
 \begin{tikzpicture}
-  \begin{axis}[estilo, width=0.9\linewidth, height=6.2cm,
-      xmin=900, xmax=4200, ymin=0, ymax=3, xtick={1000,1500,...,4000},
+  \begin{axis}[estilo, width=0.9\linewidth, height=4.6cm,
+      xmin=900, xmax=4300, ymin=0, ymax=2.9, xtick={1000,1500,...,4000},
       xlabel={$n$ [rpm]}, ylabel={$T_f$ [\si{mN.m}]},
       legend pos=south east, legend style={font=\footnotesize, draw=none}]
     \addplot[rojo, only marks, mark=*, mark size=1.5pt] coordinates {
       (1000,0.19) (1103,0.32) (1203,0.42) (1301,0.56) (1404,0.66) (1501,0.77)
       (1604,0.86) (1705,0.98) (1800,1.14) (1899,1.26) (2002,1.26) (2052,1.29)};
-    \addlegendentry{Agua con azúcar, \SI{300}{cm^3}}
+    \addlegendentry{Agua con azúcar, medido}
     \addplot[acento!70!black, only marks, mark=square*, mark size=1.5pt] coordinates {
       (1001,0.22) (1254,0.52) (1505,0.63) (1754,0.82) (2002,1.00) (2254,1.21)
       (2505,1.33) (2754,1.50) (3003,1.73) (3256,1.89) (3506,2.01) (3760,2.16)
       (3902,2.44)};
-    \addlegendentry{Agua, \SI{266}{cm^3}}
-    \addplot[rojo, thick, forget plot] coordinates {(1250,0.517) (2050,1.341)};
-    \addplot[rojo, thick, dashed, forget plot] coordinates {(2050,1.341) (2800,2.113)};
-    \addplot[acento!70!black, thick, forget plot] coordinates {(1250,0.494) (2050,1.016)};
-    \addplot[acento!70!black, thick, dashed, forget plot] coordinates
-      {(2050,1.016) (3902,2.223)};
-    \addplot[gris, thick, dotted, forget plot] coordinates {(900,2.113) (4200,2.113)};
-    \node[font=\footnotesize, text=gris, anchor=south west] at (axis cs:920,2.12)
-      {$T_{\max}$};
+    \addlegendentry{Agua, medido}
+    \addplot[gris, thick, dotted, forget plot] coordinates {(900,2.335) (4300,2.335)};
+    \addplot[acento!70!black, thick, forget plot] coordinates {(1250,0.475) (3900,2.335)};
+    \addplot[rojo, thick, dashed, forget plot] coordinates {(1250,0.618) (3130,2.335)};
     \addplot[rojo, only marks, mark=o, mark size=3pt, thick, forget plot]
-      coordinates {(2800,2.113)};
+      coordinates {(3130,2.335)};
+    \addplot[rojo, only marks, mark=x, mark size=4pt, very thick, forget plot]
+      coordinates {(2800,2.335)};
     \addplot[acento!70!black, only marks, mark=o, mark size=3pt, thick, forget plot]
-      coordinates {(3734,2.113)};
-    \node[font=\footnotesize, text=rojo, anchor=south east] at (axis cs:2800,2.16)
-      {calibración};
-    \node[font=\footnotesize, text=acento!70!black, anchor=south east]
-      at (axis cs:3734,2.16) {predicción};
+      coordinates {(3900,2.335)};
+    \node[font=\footnotesize, text=gris, anchor=south west] at (axis cs:920,2.335)
+      {$T_{\max}$};
+    \node[font=\footnotesize, text=rojo, anchor=south east] at (axis cs:2830,2.4)
+      {observado};
+    \node[font=\footnotesize, text=rojo, anchor=south] at (axis cs:3150,2.4)
+      {predicho};
+    \node[font=\footnotesize, text=acento!70!black, anchor=south] at (axis cs:3900,2.4)
+      {referencia};
   \end{axis}
 \end{tikzpicture}
-\caption{Par del líquido según~\eqref{eq:par-fluido}. Los tramos llenos son el ajuste;
-los de trazos, la extrapolación. El desenganche se predice donde la recta
-alcanza $T_{\max}$.}
+\caption{Predicción del desenganche de la solución de azúcar. La recta llena es el
+ajuste del agua; la de trazos, la misma multiplicada por $\lambda$. La barra se suelta
+donde cada una alcanza $T_{\max}$.}
 \label{fig:desenganche}
 \end{figure}
 
 \begin{table}[ht]
 \centering
 \small
-\begin{tabular}{lcccl}
+\begin{tabular}{lccccl}
   \toprule
-  Líquido & $a$ [\si{\micro N.m/rpm}] & $b$ [\si{mN.m}] &
-    $n_{\mathrm{dec}}$ [\si{rpm}] & Observado \\
+  Líquido & $\rho/\rho_{\mathrm{agua}}$ & $\mu/\mu_{\mathrm{agua}}$ &
+    $\lambda$ & $n_{\mathrm{dec}}$ [\si{rpm}] & Observado [\si{rpm}] \\
   \midrule
-  Agua con azúcar, \SI{300}{cm^3} & 1,03 & $-0{,}77$ & 2800 & 2800 (calibración) \\
-  Agua, \SI{300}{cm^3} & 0,81 & $-0{,}62$ & 3390 & Sin ensayar \\
-  Agua, \SI{266}{cm^3} & 0,65 & $-0{,}32$ & 3730 & Acoplada a 3900 \\
+  Agua & 1,00 & 1,0 & 1,00 & 3900 & 3900 (referencia) \\
+  Azúcar al \SI{39}{\percent} & 1,17 & 5,7 & 1,30 & 3130 & 2800 \\
+  Azúcar al \SI{20}{\percent} & 1,08 & 1,9 & 1,13 & 3530 & Sin ensayar \\
+  Sal al \SI{20}{\percent} & 1,15 & 1,6 & 1,17 & 3410 & Sin ensayar \\
   \bottomrule
 \end{tabular}
-\caption{Velocidad de desenganche calculada con~\eqref{eq:ndec}. La del azúcar no
-es una predicción: es el dato con el que se calibró $T_{\max}$.}
+\caption{Velocidad de desenganche calculada y observada. Los porcentajes son en masa.
+Las propiedades, a \SI{20}{\celsius}, se tomaron de~\cite{nbs-densidad,nbs-viscosidad}
+para el azúcar y de~\cite{kestin} para la sal.}
 \label{tab:desenganche}
 \end{table}
 
-\paragraph{Resultado y alcance.} La figura~\ref{fig:desenganche} y la
-tabla~\ref{tab:desenganche} muestran el resultado. El único contraste disponible es
-el agua con \SI{266}{cm^3}: se predice \SI{3730}{rpm} y en el ensayo la barra
-seguía acoplada a \SI{3900}{rpm}. La predicción queda al menos un
-\SI{4}{\percent} por debajo, del lado seguro, y ubica bien al agua por encima de
-la solución de azúcar. Con un solo punto de calibración no es una validación:
-faltan desenganches medidos con otros líquidos.
+\paragraph{Alcance.} La predicción queda por encima del valor real, del lado inseguro, y
+por eso la consigna se limita con un margen. Parte del error viene del volumen: la
+referencia es con \SI{266}{cm^3} de agua y el azúcar se ensayó con \SI{300}{cm^3}. Al
+repetir el ensayo con \SI{387}{cm^3} de agua (una columna de \SI{82}{mm}), la barra se
+soltó a \SI{3600}{rpm}: más líquido, más par. Interpolando, con \SI{300}{cm^3} la
+referencia sería de unas \SI{3800}{rpm} y la predicción para el azúcar, de
+\SI{3060}{rpm}, un \SI{9}{\percent} de error. El método vale para
+líquidos entre el agua y la solución de azúcar. Con otros mucho más viscosos, como
+el aceite o la miel, el flujo tiende a ser laminar y la viscosidad pasa a dominar.
 
-El método supone, además, que se llega a la consigna de a poco. Con un cambio
+Se supone, además, que se llega a la consigna de a poco. Con un cambio
 brusco la barra se suelta antes; es probable que se deba a que el líquido tarda en
 ponerse en movimiento y por un momento frena más que en régimen. Por eso se usa
 la rampa de consigna.
 
-\paragraph{Uso con un líquido nuevo.}
-\begin{enumerate}
-  \item Se mide la curva de carga de \SIrange{1000}{2050}{rpm}, si la barra se
-    mantiene acoplada en ese rango.
-  \item Con~\eqref{eq:par-fluido} se obtiene $T_f$, se ajusta la recta y se calcula
-    $n_{\mathrm{dec}}$ con~\eqref{eq:ndec}.
-  \item Se fija la consigna máxima en $0{,}85\,n_{\mathrm{dec}}$. El
-    \SI{15}{\percent} de margen cubre el error de la extrapolación y la diferencia
-    entre ensayos de distintos días.
-\end{enumerate}
-Para la solución de azúcar, la consigna máxima es de \SI{2380}{rpm}. Este valor se
-carga como velocidad máxima en el controlador, que rechaza las consignas mayores. Así,
-el límite de cada fluido planteado en el apartado~\ref{sec:alcance} queda
-incorporado al diseño.
+\paragraph{Uso con un líquido nuevo.} Con su densidad y su viscosidad se calculan
+$\lambda$ y $n_{\mathrm{dec}}$, con~\eqref{eq:lambda} y~\eqref{eq:ndec}, y se fija la
+consigna máxima en $0{,}85\,n_{\mathrm{dec}}$. Para la solución de azúcar al
+\SI{39}{\percent} resultan \SI{2660}{rpm}, por debajo de las \SI{2800}{rpm} a las que
+se soltó. Ese valor se carga como velocidad máxima en el controlador, que rechaza
+las consignas mayores. Así, el límite de cada fluido planteado en el
+apartado~\ref{sec:alcance} queda incorporado al diseño.
 
 % =====================================================================
 \section{Validación}
@@ -1320,8 +1267,7 @@ tabla~\ref{tab:inercia} y un par seco estimado de \SI{3e-4}{N.m}. La caída del
 puente se fijó en $V_0 = \SI{1,1}{V}$, el valor con el que modelo y banco
 coinciden con agua a \SI{1000}{rpm}. Ese punto, entonces, no valida nada: lo que
 se evalúa es cuánto se separan en las demás velocidades y en aire. La
-figura~\ref{fig:validacion-curvas} y la tabla~\ref{tab:validacion-curvas} muestran
-los resultados.
+figura~\ref{fig:validacion-curvas} muestra los resultados.
 
 \begin{figure}[ht]
 \centering
@@ -1346,39 +1292,10 @@ los resultados.
     \addlegendentry{Aire, modelo}
   \end{axis}
 \end{tikzpicture}
-\caption{Tensión media aplicada en régimen: modelo y banco.}
+\caption{Tensión media aplicada en régimen: modelo y banco. En aire, los dos últimos
+puntos del banco son con la barra desacoplada.}
 \label{fig:validacion-curvas}
 \end{figure}
-
-\begin{table}[ht]
-\centering
-\small
-\begin{tabular}{cccccccc}
-  \toprule
-  & \multicolumn{3}{c}{Agua} & & \multicolumn{3}{c}{Aire} \\
-  \cmidrule{2-4}\cmidrule{6-8}
-  $n$ [\si{rpm}] & Modelo & Banco & Diferencia & & Modelo & Banco & Diferencia \\
-  \midrule
-  1000 & 3,29 & 3,29 & $0{,}00$  & & 3,09 & 3,21 & $-0{,}13$ \\
-  1250 & 3,81 & 3,82 & $-0{,}01$ & & 3,55 & 3,64 & $-0{,}09$ \\
-  1500 & 4,33 & 4,28 & $+0{,}05$ & & 4,02 & 4,05 & $-0{,}03$ \\
-  1750 & 4,86 & 4,77 & $+0{,}09$ & & 4,49 & 4,52\rlap{*} & $-0{,}03$ \\
-  2000 & 5,37 & 5,25 & $+0{,}13$ & & 4,96 & 4,92\rlap{*} & $+0{,}04$ \\
-  2250 & 5,89 & 5,74 & $+0{,}15$ & & & & \\
-  2500 & 6,41 & 6,20 & $+0{,}21$ & & & & \\
-  2750 & 6,94 & 6,68 & $+0{,}26$ & & & & \\
-  3000 & 7,46 & 7,18 & $+0{,}28$ & & & & \\
-  3250 & 7,98 & 7,66 & $+0{,}32$ & & & & \\
-  3500 & 8,50 & 8,12 & $+0{,}38$ & & & & \\
-  3750 & 9,02 & 8,59 & $+0{,}43$ & & & & \\
-  3900 & 9,33 & 8,94 & $+0{,}39$ & & & & \\
-  \bottomrule
-\end{tabular}
-\caption{$d\,V_{\mathrm{bus}}$ en régimen, en volts. La diferencia es modelo menos
-banco, calculada antes de redondear. *Barra desacoplada en el banco, no en el
-modelo.}
-\label{tab:validacion-curvas}
-\end{table}
 
 \paragraph{Coincidencias.} Con agua, la mayor diferencia es de \SI{0,43}{V}, un
 \SI{5}{\percent}, que equivale a 3 puntos de ciclo de trabajo. Además, la curva
@@ -1424,27 +1341,14 @@ de~\eqref{eq:pendiente}.}
 \label{tab:validacion-resumen}
 \end{table}
 
-\paragraph{Origen.} $B$ no se midió: en~\eqref{eq:despeje} se obtiene restando
-$k^2/R$ a $B_t$, dos números parecidos (\num{4,5e-5} y \num{5,6e-5} con agua). Al
-pasar de $K = 5900$ a $6320$, un \SI{7}{\percent}, $B$ baja alrededor de un \SI{35}{\percent}.
-La diferencia de fondo es entonces la de $K$ entre los dos ensayos. No se
-determinó su causa; con agua es menor que la dispersión de los propios escalones
-(tabla~\ref{tab:escalones}).
+\paragraph{Origen y consecuencia.} $B$ se obtiene restando dos números parecidos, $B_t$
+y $k^2/R$, de modo que es muy incierto: un \SI{7}{\percent} de diferencia en $K$ se
+vuelve un \SI{35}{\percent} en $B$. El modelo no se reajusta, porque para el control
+importa $K$, y los márgenes del apartado~\ref{sec:pi} ya se verificaron hasta
+$K = \SI{7300}{rpm}$, el valor de la curva en aire.
 
-La comparación muestra además una inconsistencia en la identificación. El control
-de $k$ del apartado~\ref{sec:curvas} supone que en aire $B \approx 0$, mientras
-que la tabla~\ref{tab:inercia} da $B = \SI{0,5e-5}{N.m.s/rad}$, con el que la
-pendiente en aire sería de \SI{0,0179}{V.s/rad} y no de \SI{0,0161}{V.s/rad}. Las dos
-estimaciones no pueden ser exactas a la vez, y queda por resolver cuál corregir.
-
-\paragraph{Consecuencia para el control.} El modelo se mantiene sin reajustar. Con
-agua, la $K$ de la curva está dentro del rango de incerteza del
-apartado~\ref{sec:limitaciones}. En aire lo supera (7280 contra
-\SI{6780}{rpm}), por lo que los márgenes del controlador se deben verificar hasta
-$K \approx \SI{7300}{rpm}$.
-
-\previsto{comparación entre la simulación y los ensayos de escalón, que valida
-$J$ y $\tau$.}
+Queda pendiente comparar la simulación con los ensayos de escalón, para validar
+$J$ y $\tau$.
 
 \subsection{Desempeño en lazo cerrado}\label{sec:lazo-cerrado}
 
@@ -1486,33 +1390,64 @@ La figura permite comparar la forma de la respuesta, pero no su retardo inicial.
     \SI{7,5}{\percent}. Los dos cumplen el \SI{10}{\percent} especificado.
   \item \textbf{Tiempo de establecimiento.} La velocidad queda dentro del
     \SI{2}{\percent} del salto a \SI{1,1}{s} en la simulación, y entre
-    \SIlist{0,9;1,2}{s} en el banco, contando los \SI{0,3}{s} que dura la rampa.
-    Está en el límite de lo especificado.
+    \SIlist{0,9;1,2}{s} en el banco. Ese tiempo incluye los \SI{0,3}{s} que dura la
+    rampa: con ella, la simulación y alguno de los ensayos superan el segundo
+    especificado. Sin rampa, la simulación cumple, con \SI{0,96}{s}
+    (tabla~\ref{tab:sintonia}).
   \item \textbf{Diferencia.} Desde los \SI{0,6}{s} el banco y la simulación difieren
     en \SI{7}{rpm} como máximo. Durante la subida algunas muestras se apartan hasta
     unas \SI{40}{rpm}: la velocidad cambia muy rápido y se registra sólo una muestra
     cada \SI{0,1}{s}.
 \end{itemize}
 
-\previsto{respuesta a un cambio de carga, en simulación y en el banco.}
+Queda pendiente verificar la respuesta a un cambio de carga, en simulación y en el
+banco.
 
 % =====================================================================
 \section{Conclusiones y trabajo pendiente}
 % =====================================================================
-\previsto{resultados alcanzados, puntos abiertos y próximos pasos.}
+
+Se obtuvo un agitador magnético que mantiene la velocidad pedida con un controlador
+PI, diseñado a partir de un modelo cuyos parámetros dominantes se midieron en el
+banco. Los resultados principales son:
+
+\begin{itemize}\setlength{\itemsep}{2pt}
+  \item \textbf{La planta es simple.} Aunque el sistema incluye un motor sin
+    sensores, un acople magnético y un fluido, para el control de velocidad alcanza
+    un modelo de primer orden. En régimen se aparta del banco un
+    \SI{5}{\percent} como máximo con agua, entre \SIlist{1000;3900}{rpm}.
+  \item \textbf{Un solo PI sirve para todos los líquidos ensayados.} El
+    amortiguamiento es sobre todo eléctrico, así que cambiar de líquido modifica
+    poco la planta: entre agua y una solución de azúcar casi seis veces más
+    viscosa, $K$ varía un \SI{2,5}{\percent}.
+  \item \textbf{El diseño en simulación se trasladó al banco.} Con $K_p = 1{,}5$ y
+    $K_i = \SI{5}{s^{-1}}$, la subida de \SIrange{1000}{1250}{rpm} tuvo un sobrepaso
+    del \SI{6}{\percent}, contra \SI{7,5}{\percent} en la simulación, y se estableció
+    en alrededor de \SI{1}{s}.
+  \item \textbf{El límite con cada líquido lo pone el acople.} El
+    lazo no puede detectar un desenganche, pero la velocidad a la que ocurre se puede
+    predecir con la densidad y la viscosidad del líquido, y fijar con ella la
+    consigna máxima. Con la solución de azúcar el error fue de un \SI{12}{\percent}. En los líquidos ensayados pesa más la densidad que la viscosidad.
+\end{itemize}
+
+El modelo también tiene límites. El más claro apareció al sintonizar: con $K_p = 2$ la
+simulación mejora, pero el motor real da tirones, porque el modelo supone una
+conmutación ideal. La simulación sirvió para elegir las ganancias, y el banco, para
+saber hasta dónde creerle.
+
+\paragraph{Trabajo pendiente.}
+\begin{itemize}\setlength{\itemsep}{2pt}
+  \item Medir en el banco la respuesta a un cambio de carga, que es la perturbación
+    que motiva el lazo.
+  \item Comparar el modelo con los ensayos de escalón, para validar $J$ y $\tau$.
+  \item Contrastar la predicción del desenganche con otro líquido, porque se probó
+    con uno solo. Una solución de sal, densa pero poco viscosa, permite comprobar
+    si la densidad es lo que domina.
+\end{itemize}
 
 % =====================================================================
 \begin{thebibliography}{9}
-\bibitem{franklin}
-G.~F. Franklin, J.~D. Powell y A.~Emami-Naeini,
-\emph{Feedback Control of Dynamic Systems}, 8.\textsuperscript{a} ed.
-Pearson, 2018.
-
-\bibitem{astrom}
-K.~J. Åström y R.~M. Murray,
-\emph{Feedback Systems: An Introduction for Scientists and Engineers},
-2.\textsuperscript{a} ed. Princeton University Press, 2021.
-
+\small\setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}
 \bibitem{castel-esc}
 F.~Castel, \emph{Desarrollo de ESC para motores BLDC sin sensores de posición,
 basado en microcontrolador de la gama STM32}. Facultad de Ingeniería, UNCuyo.
@@ -1528,6 +1463,26 @@ Comparators}, hoja de datos, 2022.
 \bibitem{ina219}
 Texas Instruments, \emph{INA219 Zero-Drift, Bidirectional Current/Power Monitor
 with I\textsuperscript{2}C Interface}, hoja de datos.
+
+\bibitem{rushton}
+J.~H. Rushton, E.~W. Costich y H.~J. Everett, «Power characteristics of mixing
+impellers», \emph{Chem. Eng. Prog.}, vol.~46, pp.~395 y 467, 1950.
+
+\bibitem{nbs-densidad}
+C.~F. Snyder y L.~D. Hammond, \emph{Weights per United States Gallon and Weights per
+Cubic Foot of Sugar Solutions}. National Bureau of Standards, Circular C457, 1946.
+
+\bibitem{nbs-viscosidad}
+J.~F. Swindells, C.~F. Snyder, R.~C. Hardy y P.~E. Golden, \emph{Viscosities of Sucrose
+Solutions at Various Temperatures}. National Bureau of Standards, suplemento de la
+Circular 440, 1958.
+
+\bibitem{kestin}
+J.~Kestin, H.~E. Khalifa y R.~J. Correia, «Tables of the dynamic and kinematic
+viscosity of aqueous NaCl solutions in the temperature range
+20--\SI{150}{\celsius} and the pressure range 0.1--\SI{35}{MPa}»,
+\emph{J. Phys. Chem. Ref. Data}, vol.~10, n.\textsuperscript{o}~1, p.~71, 1981.
+\href{https://doi.org/10.1063/1.555641}{doi:10.1063/1.555641}.
 \end{thebibliography}
 
 \end{document}

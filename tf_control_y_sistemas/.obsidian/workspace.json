@@ -11,12 +11,14 @@
             "id": "30e6adba9e0644f1",
             "type": "leaf",
             "state": {
-              "type": "image",
+              "type": "markdown",
               "state": {
-                "file": "Camino recorrido/DSOBMP0003.bmp"
+                "file": "Banco.md",
+                "mode": "source",
+                "source": false
               },
-              "icon": "lucide-image",
-              "title": "DSOBMP0003"
+              "icon": "lucide-file",
+              "title": "Banco"
             }
           }
         ]
@@ -186,11 +188,12 @@
       "bases:Crear nueva base": false
     }
   },
-  "active": "2069db0e1aafed23",
+  "active": "30e6adba9e0644f1",
   "lastOpenFiles": [
+    "Camino recorrido/DSOBMP0003.bmp",
+    "Banco.md",
     "Camino recorrido/Walkthrough del ESC Bridge en C.md",
     "Camino recorrido/Obtención de parametros del motor.md",
-    "Camino recorrido/DSOBMP0003.bmp",
     "Alternativas/02 - Alternativas comparadas.md",
     "Imagenes Osciloscopio/DSOBMP0011.bmp",
     "Camino recorrido",
