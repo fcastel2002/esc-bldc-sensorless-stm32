@@ -1,0 +1,1080 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador de Acople Magnético - Agitador Viscoso</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0b0f19;
+            color: #e2e8f0;
+        }
+        .font-mono-tech {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* Custom range slider styling */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+            transition: transform 0.1s;
+        }
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #1e293b;
+            border-radius: 2px;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-sky-500/30">
+
+    <!-- Header / Navbar -->
+    <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur-md sticky top-0 z-20">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold text-white tracking-tight">Simulador de Acople Magnético</h1>
+                    <p class="text-xs text-slate-400 font-mono-tech">J·θ̈₂ + b·θ̇₂ = T_max · sin(θ₁ - θ₂)</p>
+                </div>
+            </div>
+
+            <!-- Estado del Sincronismo Badge -->
+            <div id="sync-status-badge" class="flex items-center gap-2.5 px-4 py-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 transition-all duration-300">
+                <span id="sync-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span id="sync-text" class="text-xs font-semibold uppercase tracking-wider">Sincronizado</span>
+            </div>
+
+            <!-- Controles de Reproducción -->
+            <div class="flex items-center gap-2">
+                <button id="btn-play-pause" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-sm font-medium transition flex items-center gap-1.5 shadow-md shadow-sky-600/20 cursor-pointer">
+                    <svg id="icon-pause" class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd"/></svg>
+                    <svg id="icon-play" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"/></svg>
+                    <span id="btn-play-text">Pausar</span>
+                </button>
+                <button id="btn-reset" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-medium border border-slate-700 transition flex items-center gap-1.5 cursor-pointer" title="Reiniciar simulación">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                    <span>Reiniciar</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Grid -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- Left Column: Controls & Presets (4 cols on lg) -->
+        <div class="lg:col-span-4 space-y-5">
+            
+            <!-- Presets / Escenarios de Descubrimiento -->
+            <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-5 shadow-xl">
+                <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3 flex items-center gap-2">
+                    <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/></svg>
+                    Escenarios de Prueba
+                </h2>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
+                    <button onclick="applyPreset('safe_ramp')" class="preset-btn text-left p-2.5 rounded-xl bg-slate-800/60 hover:bg-slate-800 border border-slate-700/70 transition group cursor-pointer">
+                        <div class="flex justify-between items-center">
+                            <span class="text-sm font-medium text-emerald-400 group-hover:text-emerald-300">1. Arranque Suave (Seguro)</span>
+                            <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Sincroniza</span>
+                        </div>
+                        <p class="text-xs text-slate-400 mt-0.5">Rampa lenta donde T_max supera el torque inercial y viscoso.</p>
+                    </button>
+
+                    <button onclick="applyPreset('inertia_slip')" class="preset-btn text-left p-2.5 rounded-xl bg-slate-800/60 hover:bg-slate-800 border border-slate-700/70 transition group cursor-pointer">
+                        <div class="flex justify-between items-center">
+                            <span class="text-sm font-medium text-amber-400 group-hover:text-amber-300">2. Desacople por Inercia</span>
+                            <span class="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-400 border border-rose-500/20">Desacopla</span>
+                        </div>
+                        <p class="text-xs text-slate-400 mt-0.5">Aceleración brusca: J·α + b·ω excede T_max durante la rampa.</p>
+                    </button>
+
+                    <button onclick="applyPreset('viscous_limit')" class="preset-btn text-left p-2.5 rounded-xl bg-slate-800/60 hover:bg-slate-800 border border-slate-700/70 transition group cursor-pointer">
+                        <div class="flex justify-between items-center">
+                            <span class="text-sm font-medium text-rose-400 group-hover:text-rose-300">3. Límite Viscoso Crítico</span>
+                            <span class="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-400 border border-rose-500/20">Desacopla</span>
+                        </div>
+                        <p class="text-xs text-slate-400 mt-0.5">Alta viscosidad: la velocidad final supera ω_crít = T_max / b.</p>
+                    </button>
+
+                    <button onclick="applyPreset('scurve_rescue')" class="preset-btn text-left p-2.5 rounded-xl bg-slate-800/60 hover:bg-slate-800 border border-slate-700/70 transition group cursor-pointer">
+                        <div class="flex justify-between items-center">
+                            <span class="text-sm font-medium text-sky-400 group-hover:text-sky-300">4. Perfil Curva-S Optimizado</span>
+                            <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Sincroniza</span>
+                        </div>
+                        <p class="text-xs text-slate-400 mt-0.5">Suaviza el tirón inicial (jerk) evitando oscilaciones de fase.</p>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Perfil de Velocidad del Motor -->
+            <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+                <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+                    <svg class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
+                    Perfil de Velocidad del Motor (ω₁)
+                </h2>
+
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1.5">Tipo de Perfil Creciente</label>
+                    <select id="profile-type" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500 transition">
+                        <option value="ramp">Rampa Lineal (Aceleración constante)</option>
+                        <option value="scurve">Curva en S (Cosenoidal suave)</option>
+                        <option value="exp">Exponencial Asintótico</option>
+                        <option value="quadratic">Cuadrático (Aceleración creciente)</option>
+                        <option value="step">Escalón Brusco (Salto instantáneo)</option>
+                    </select>
+                </div>
+
+                <!-- Velocidad Final -->
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="text-slate-300">Velocidad Objetivo (ω_final)</span>
+                        <span class="font-mono-tech text-sky-400 font-semibold"><span id="val-wfinal">15.0</span> rad/s</span>
+                    </div>
+                    <input type="range" id="param-wfinal" min="2" max="40" step="0.5" value="15.0" class="w-full">
+                </div>
+
+                <!-- Tiempo de Subida -->
+                <div id="container-tramp">
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="text-slate-300">Tiempo de Aceleración (t_rampa)</span>
+                        <span class="font-mono-tech text-sky-400 font-semibold"><span id="val-tramp">4.0</span> s</span>
+                    </div>
+                    <input type="range" id="param-tramp" min="0.5" max="15.0" step="0.5" value="4.0" class="w-full">
+                </div>
+            </div>
+
+            <!-- Parámetros Físicos del Sistema -->
+            <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+                <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+                    <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    Parámetros Físicos
+                </h2>
+
+                <!-- Torque Máximo -->
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="text-slate-300">Torque Magnético Máx (T_max)</span>
+                        <span class="font-mono-tech text-amber-400 font-semibold"><span id="val-tmax">2.50</span> N·m</span>
+                    </div>
+                    <input type="range" id="param-tmax" min="0.5" max="8.0" step="0.1" value="2.5" class="w-full">
+                </div>
+
+                <!-- Inercia J -->
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="text-slate-300">Inercia del Agitador (J)</span>
+                        <span class="font-mono-tech text-amber-400 font-semibold"><span id="val-inertia">0.25</span> kg·m²</span>
+                    </div>
+                    <input type="range" id="param-inertia" min="0.05" max="1.5" step="0.05" value="0.25" class="w-full">
+                </div>
+
+                <!-- Viscosidad b -->
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="text-slate-300">Fricción Viscosa (b)</span>
+                        <span class="font-mono-tech text-amber-400 font-semibold"><span id="val-visc">0.12</span> N·m·s/rad</span>
+                    </div>
+                    <input type="range" id="param-visc" min="0.01" max="0.60" step="0.01" value="0.12" class="w-full">
+                </div>
+
+                <!-- Panel Analítico de Límites -->
+                <div class="pt-3 border-t border-slate-800/80 space-y-1.5 text-xs">
+                    <div class="flex justify-between">
+                        <span class="text-slate-400">Vel. Crítica Estacionaria (T_max / b):</span>
+                        <span id="calc-wcrit" class="font-mono-tech font-semibold text-slate-200">20.8 rad/s</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-400">Acel. Máxima Pura (T_max / J):</span>
+                        <span id="calc-acrit" class="font-mono-tech font-semibold text-slate-200">10.0 rad/s²</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column: Visualización Mecánica y Gráficas (8 cols on lg) -->
+        <div class="lg:col-span-8 flex flex-col gap-6">
+            
+            <!-- Top Row: Simulación Visual del Rotor + Métricas en Vivo -->
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-6">
+                
+                <!-- Vista Mecánica del Acople Magnético -->
+                <div class="md:col-span-6 bg-slate-900/70 border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-col">
+                    <div class="flex justify-between items-center mb-2">
+                        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Vista Axial del Acople</h3>
+                        <span class="text-[11px] font-mono-tech text-slate-400">t = <span id="live-time" class="text-white">0.00</span> s</span>
+                    </div>
+                    <div class="relative flex-1 min-h-[240px] w-full rounded-xl bg-slate-950/60 border border-slate-800/60 overflow-hidden">
+                        <canvas id="rotor-canvas"></canvas>
+                    </div>
+                    <!-- Leyenda visual -->
+                    <div class="flex items-center justify-center gap-5 mt-3 text-xs text-slate-400">
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-3 h-3 rounded-full border-2 border-sky-400 inline-block"></span>
+                            <span>Motor (θ₁)</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-3 h-3 rounded-full bg-amber-500 inline-block"></span>
+                            <span>Agitador (θ₂)</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-3 h-0.5 bg-emerald-400 inline-block"></span>
+                            <span>Líneas de Campo</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Telemetría y Diagnóstico en Tiempo Real -->
+                <div class="md:col-span-6 bg-slate-900/70 border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col justify-between">
+                    <div>
+                        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-4">Telemetría Instantánea</h3>
+                        
+                        <div class="grid grid-cols-2 gap-3 mb-4">
+                            <div class="bg-slate-950/60 border border-slate-800/80 rounded-xl p-3">
+                                <div class="text-[11px] text-slate-400">Vel. Motor (ω₁)</div>
+                                <div class="text-lg font-mono-tech font-bold text-sky-400 mt-0.5"><span id="live-w1">0.00</span> <span class="text-xs font-normal text-slate-500">rad/s</span></div>
+                            </div>
+                            <div class="bg-slate-950/60 border border-slate-800/80 rounded-xl p-3">
+                                <div class="text-[11px] text-slate-400">Vel. Agitador (ω₂)</div>
+                                <div class="text-lg font-mono-tech font-bold text-amber-400 mt-0.5"><span id="live-w2">0.00</span> <span class="text-xs font-normal text-slate-500">rad/s</span></div>
+                            </div>
+                            <div class="bg-slate-950/60 border border-slate-800/80 rounded-xl p-3">
+                                <div class="text-[11px] text-slate-400">Desfase Angular (δ)</div>
+                                <div id="live-delta-box" class="text-lg font-mono-tech font-bold text-emerald-400 mt-0.5"><span id="live-delta">0.0</span>°</div>
+                            </div>
+                            <div class="bg-slate-950/60 border border-slate-800/80 rounded-xl p-3">
+                                <div class="text-[11px] text-slate-400">Torque Transmitido</div>
+                                <div class="text-lg font-mono-tech font-bold text-indigo-400 mt-0.5"><span id="live-torque">0.00</span> <span class="text-xs font-normal text-slate-500">N·m</span></div>
+                            </div>
+                        </div>
+
+                        <!-- Barra de Carga del Acople (% de T_max) -->
+                        <div class="mb-4">
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-400">Factor de Carga Magnética (|sin δ|)</span>
+                                <span id="live-load-pct" class="font-mono-tech font-semibold text-slate-200">0%</span>
+                            </div>
+                            <div class="w-full h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+                                <div id="live-load-bar" class="h-full bg-gradient-to-r from-emerald-500 via-amber-400 to-rose-500 transition-all duration-75" style="width: 0%"></div>
+                            </div>
+                            <div class="flex justify-between text-[10px] text-slate-500 mt-1 font-mono-tech">
+                                <span>0° (Sin carga)</span>
+                                <span>±90° (Límite de enganche)</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Caja de Diagnóstico Dinámico -->
+                    <div id="diagnostic-box" class="p-3.5 rounded-xl bg-slate-800/50 border border-slate-700/70 text-xs text-slate-300 leading-relaxed">
+                        <strong class="text-sky-400 block mb-0.5">Análisis del Estado:</strong>
+                        <span id="diagnostic-text">Iniciando simulación. Observa cómo el ángulo δ crece para generar el torque necesario para acelerar la inercia J y vencer la viscosidad b.</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bottom Row: Osciloscopio / Gráficas Temporales -->
+            <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-5 shadow-xl flex-1 flex flex-col">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div>
+                        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Evolución Temporal del Sistema</h3>
+                        <p class="text-[11px] text-slate-500">Comparativa de velocidades angulares y estabilidad del desfase δ = θ₁ - θ₂</p>
+                    </div>
+                    <div class="flex items-center gap-4 text-xs">
+                        <span class="flex items-center gap-1.5 text-sky-400"><span class="w-2.5 h-0.5 bg-sky-400"></span> ω₁ (Motor)</span>
+                        <span class="flex items-center gap-1.5 text-amber-400"><span class="w-2.5 h-0.5 bg-amber-400"></span> ω₂ (Agitador)</span>
+                        <span class="flex items-center gap-1.5 text-emerald-400"><span class="w-2.5 h-0.5 bg-emerald-400"></span> δ (Desfase)</span>
+                    </div>
+                </div>
+
+                <!-- Dos sub-gráficas apiladas en un solo panel responsivo -->
+                <div class="grid grid-cols-1 gap-4 flex-1 min-h-[280px]">
+                    <div class="relative h-36 sm:h-40 w-full bg-slate-950/70 rounded-xl border border-slate-800/80 overflow-hidden">
+                        <canvas id="chart-velocity"></canvas>
+                    </div>
+                    <div class="relative h-36 sm:h-40 w-full bg-slate-950/70 rounded-xl border border-slate-800/80 overflow-hidden">
+                        <canvas id="chart-delta"></canvas>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        /**
+         * SIMULADOR FÍSICO DE ACOPLE MAGNÉTICO
+         * Ecuación diferencial del agitador:
+         *   J * d²θ₂/dt² + b * dθ₂/dt = T_max * sin(θ₁(t) - θ₂(t))
+         * 
+         * Integración numérica mediante Runge-Kutta de 4to orden (RK4)
+         * con paso de tiempo fijo dt = 0.002s para máxima estabilidad y precisión.
+         */
+
+        // Estado de parámetros del sistema
+        const params = {
+            profile: 'ramp',
+            wFinal: 15.0,    // rad/s
+            tRamp: 4.0,      // s
+            tMax: 2.5,       // N·m
+            J: 0.25,         // kg·m²
+            b: 0.12          // N·m·s/rad
+        };
+
+        // Estado dinámico de la simulación
+        let state = {
+            t: 0,
+            theta1: 0,
+            w1: 0,
+            theta2: 0,
+            w2: 0,
+            delta: 0,
+            torque: 0,
+            slipped: false,
+            slipCount: 0,
+            running: true
+        };
+
+        // Historial para gráficas (ventana deslizante o completa hasta cierto límite)
+        const MAX_HISTORY = 600;
+        let history = [];
+        let lastRecordTime = -1;
+
+        // Referencias DOM
+        const rotorCanvas = document.getElementById('rotor-canvas');
+        const velCanvas = document.getElementById('chart-velocity');
+        const deltaCanvas = document.getElementById('chart-delta');
+
+        const rotorCtx = rotorCanvas.getContext('2d');
+        const velCtx = velCanvas.getContext('2d');
+        const deltaCtx = deltaCanvas.getContext('2d');
+
+        // Función que calcula la velocidad angular del motor w1(t) según el perfil seleccionado
+        function getMotorOmega(t) {
+            const wf = params.wFinal;
+            const tr = Math.max(0.05, params.tRamp);
+
+            switch (params.profile) {
+                case 'ramp':
+                    // Rampa lineal: crece uniformemente hasta tRamp
+                    return t >= tr ? wf : wf * (t / tr);
+
+                case 'scurve':
+                    // Curva S (perfil cosenoidal): aceleración nula al inicio y al final
+                    if (t >= tr) return wf;
+                    return wf * 0.5 * (1 - Math.cos(Math.PI * (t / tr)));
+
+                case 'exp':
+                    // Exponencial: tau = tRamp / 3 para alcanzar ~95% en tRamp
+                    const tau = tr / 3.0;
+                    return wf * (1 - Math.exp(-t / tau));
+
+                case 'quadratic':
+                    // Cuadrática: aceleración creciente hasta tRamp
+                    if (t >= tr) return wf;
+                    const ratio = t / tr;
+                    return wf * (ratio * ratio);
+
+                case 'step':
+                    // Escalón instantáneo (t > 0.2s para ver el arranque desde reposo)
+                    return t >= 0.2 ? wf : 0;
+
+                default:
+                    return 0;
+            }
+        }
+
+        // Derivadas del sistema para RK4: y = [theta1, theta2, w2]
+        function derivatives(t, y) {
+            const th1 = y[0];
+            const th2 = y[1];
+            const w2 = y[2];
+
+            const w1 = getMotorOmega(t);
+            const delta = th1 - th2;
+            const torque = params.tMax * Math.sin(delta);
+            const alpha2 = (torque - params.b * w2) / params.J;
+
+            return [w1, w2, alpha2];
+        }
+
+        // Paso de integración RK4
+        function stepPhysics(dt) {
+            const y = [state.theta1, state.theta2, state.w2];
+            const t = state.t;
+
+            const k1 = derivatives(t, y);
+            const y2 = [y[0] + 0.5 * dt * k1[0], y[1] + 0.5 * dt * k1[1], y[2] + 0.5 * dt * k1[2]];
+            const k2 = derivatives(t + 0.5 * dt, y2);
+            const y3 = [y[0] + 0.5 * dt * k2[0], y[1] + 0.5 * dt * k2[1], y[2] + 0.5 * dt * k2[2]];
+            const k3 = derivatives(t + 0.5 * dt, y3);
+            const y4 = [y[0] + dt * k3[0], y[1] + dt * k3[1], y[2] + dt * k3[2]];
+            const k4 = derivatives(t + dt, y4);
+
+            state.theta1 += (dt / 6.0) * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]);
+            state.theta2 += (dt / 6.0) * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]);
+            state.w2 += (dt / 6.0) * (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2]);
+            state.t += dt;
+
+            state.w1 = getMotorOmega(state.t);
+            state.delta = state.theta1 - state.theta2;
+            state.torque = params.tMax * Math.sin(state.delta);
+
+            // Detección de pérdida de sincronismo (deslizamiento de polos)
+            // Cuando |delta| supera pi/2 (90°), el torque restaurador comienza a disminuir.
+            // Si supera pi (180°), el motor ha "saltado" un polo magnético completo.
+            if (Math.abs(state.delta) > Math.PI * 0.55) {
+                state.slipped = true;
+            }
+            state.slipCount = Math.floor(Math.abs(state.delta) / (2 * Math.PI));
+        }
+
+        // Reiniciar simulación
+        function resetSimulation() {
+            state = {
+                t: 0,
+                theta1: 0,
+                w1: getMotorOmega(0),
+                theta2: 0,
+                w2: 0,
+                delta: 0,
+                torque: 0,
+                slipped: false,
+                slipCount: 0,
+                running: true
+            };
+            history = [];
+            lastRecordTime = -1;
+            updatePlayPauseUI();
+            recordHistoryPoint();
+            updateTelemetryUI();
+        }
+
+        function recordHistoryPoint() {
+            history.push({
+                t: state.t,
+                w1: state.w1,
+                w2: state.w2,
+                deltaDeg: (state.delta * 180) / Math.PI
+            });
+            if (history.length > MAX_HISTORY) {
+                history.shift();
+            }
+        }
+
+        // Configurar dimensiones responsivas de los canvas
+        function resizeCanvases() {
+            const dpr = window.devicePixelRatio || 1;
+            [rotorCanvas, velCanvas, deltaCanvas].forEach(canvas => {
+                const rect = canvas.parentElement.getBoundingClientRect();
+                canvas.width = rect.width * dpr;
+                canvas.height = rect.height * dpr;
+                const ctx = canvas.getContext('2d');
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            });
+            drawAll();
+        }
+
+        // Dibujo de la vista axial del acople magnético
+        function drawRotor() {
+            const rect = rotorCanvas.parentElement.getBoundingClientRect();
+            const w = rect.width;
+            const h = rect.height;
+            const cx = w / 2;
+            const cy = h / 2;
+            const maxR = Math.min(w, h) * 0.42;
+
+            rotorCtx.clearRect(0, 0, w, h);
+
+            // Fondo sutil de fluido viscoso (círculo contenedor)
+            const fluidGrad = rotorCtx.createRadialGradient(cx, cy, maxR * 0.1, cx, cy, maxR * 1.15);
+            fluidGrad.addColorStop(0, 'rgba(15, 23, 42, 0.2)');
+            fluidGrad.addColorStop(1, 'rgba(30, 41, 59, 0.6)');
+            rotorCtx.fillStyle = fluidGrad;
+            rotorCtx.beginPath();
+            rotorCtx.arc(cx, cy, maxR * 1.1, 0, Math.PI * 2);
+            rotorCtx.fill();
+
+            // Marcas de referencia angulares estáticas
+            rotorCtx.strokeStyle = 'rgba(148, 163, 184, 0.15)';
+            rotorCtx.lineWidth = 1;
+            for (let i = 0; i < 12; i++) {
+                const ang = (i * Math.PI) / 6;
+                rotorCtx.beginPath();
+                rotorCtx.moveTo(cx + Math.cos(ang) * (maxR * 0.98), cy + Math.sin(ang) * (maxR * 0.98));
+                rotorCtx.lineTo(cx + Math.cos(ang) * (maxR * 1.08), cy + Math.sin(ang) * (maxR * 1.08));
+                rotorCtx.stroke();
+            }
+
+            // Sector sombreado del ángulo de desfase delta = theta1 - theta2
+            const visualDelta = Math.max(-Math.PI, Math.min(Math.PI, state.delta));
+            if (Math.abs(visualDelta) > 0.01) {
+                rotorCtx.beginPath();
+                rotorCtx.moveTo(cx, cy);
+                const startA = state.theta2;
+                const endA = state.theta2 + visualDelta;
+                rotorCtx.arc(cx, cy, maxR * 0.85, startA, endA, visualDelta < 0);
+                rotorCtx.closePath();
+                rotorCtx.fillStyle = state.slipped 
+                    ? 'rgba(244, 63, 94, 0.22)' 
+                    : 'rgba(16, 185, 129, 0.18)';
+                rotorCtx.fill();
+            }
+
+            // Anillo exterior: Rotor del Motor (theta1)
+            const rOuter = maxR * 0.88;
+            rotorCtx.save();
+            rotorCtx.translate(cx, cy);
+            rotorCtx.rotate(state.theta1);
+
+            rotorCtx.strokeStyle = '#38bdf8';
+            rotorCtx.lineWidth = 4;
+            rotorCtx.beginPath();
+            rotorCtx.arc(0, 0, rOuter, 0, Math.PI * 2);
+            rotorCtx.stroke();
+
+            // Imanes del motor (Polos N y S)
+            // Polo Norte (0 rad)
+            rotorCtx.fillStyle = '#0284c7';
+            rotorCtx.beginPath();
+            rotorCtx.arc(rOuter, 0, 8, 0, Math.PI * 2);
+            rotorCtx.fill();
+            rotorCtx.strokeStyle = '#bae6fd';
+            rotorCtx.lineWidth = 1.5;
+            rotorCtx.stroke();
+
+            // Polo Sur (PI rad)
+            rotorCtx.fillStyle = '#334155';
+            rotorCtx.beginPath();
+            rotorCtx.arc(-rOuter, 0, 7, 0, Math.PI * 2);
+            rotorCtx.fill();
+            rotorCtx.strokeStyle = '#94a3b8';
+            rotorCtx.stroke();
+
+            // Indicador radial del motor
+            rotorCtx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
+            rotorCtx.setLineDash([4, 4]);
+            rotorCtx.beginPath();
+            rotorCtx.moveTo(0, 0);
+            rotorCtx.lineTo(rOuter, 0);
+            rotorCtx.stroke();
+            rotorCtx.restore();
+
+            // Líneas de flujo magnético conectando imán motor con imán agitador
+            const rInner = maxR * 0.52;
+            const m1x = cx + Math.cos(state.theta1) * rOuter;
+            const m1y = cy + Math.sin(state.theta1) * rOuter;
+            const m2x = cx + Math.cos(state.theta2) * rInner;
+            const m2y = cy + Math.sin(state.theta2) * rInner;
+
+            const couplingStrength = Math.max(0, Math.cos(state.delta));
+            rotorCtx.strokeStyle = state.slipped 
+                ? 'rgba(244, 63, 94, 0.45)' 
+                : `rgba(52, 211, 153, ${0.25 + 0.65 * couplingStrength})`;
+            rotorCtx.lineWidth = state.slipped ? 1.5 : 2.5;
+            rotorCtx.beginPath();
+            rotorCtx.moveTo(m1x, m1y);
+            rotorCtx.lineTo(m2x, m2y);
+            rotorCtx.stroke();
+
+            // Rotor interior: Agitador (theta2)
+            rotorCtx.save();
+            rotorCtx.translate(cx, cy);
+            rotorCtx.rotate(state.theta2);
+
+            // Paletas del agitador viscoso
+            rotorCtx.fillStyle = 'rgba(245, 158, 11, 0.15)';
+            rotorCtx.strokeStyle = 'rgba(245, 158, 11, 0.6)';
+            rotorCtx.lineWidth = 2;
+            for (let p = 0; p < 4; p++) {
+                rotorCtx.save();
+                rotorCtx.rotate((p * Math.PI) / 2);
+                rotorCtx.fillRect(-4, -rInner * 0.9, 8, rInner * 1.8);
+                rotorCtx.strokeRect(-4, -rInner * 0.9, 8, rInner * 1.8);
+                rotorCtx.restore();
+            }
+
+            // Disco central del agitador
+            rotorCtx.fillStyle = '#1e293b';
+            rotorCtx.strokeStyle = '#f59e0b';
+            rotorCtx.lineWidth = 3;
+            rotorCtx.beginPath();
+            rotorCtx.arc(0, 0, rInner * 0.65, 0, Math.PI * 2);
+            rotorCtx.fill();
+            rotorCtx.stroke();
+
+            // Imán acoplado del agitador
+            rotorCtx.fillStyle = '#f59e0b';
+            rotorCtx.beginPath();
+            rotorCtx.arc(rInner, 0, 7, 0, Math.PI * 2);
+            rotorCtx.fill();
+            rotorCtx.strokeStyle = '#fef3c7';
+            rotorCtx.lineWidth = 1.5;
+            rotorCtx.stroke();
+
+            // Línea de referencia del agitador
+            rotorCtx.strokeStyle = '#fbbf24';
+            rotorCtx.lineWidth = 2;
+            rotorCtx.beginPath();
+            rotorCtx.moveTo(0, 0);
+            rotorCtx.lineTo(rInner, 0);
+            rotorCtx.stroke();
+
+            rotorCtx.restore();
+
+            // Eje central
+            rotorCtx.fillStyle = '#94a3b8';
+            rotorCtx.beginPath();
+            rotorCtx.arc(cx, cy, 4, 0, Math.PI * 2);
+            rotorCtx.fill();
+        }
+
+        // Dibujo de gráfica de velocidades (w1 vs w2)
+        function drawVelocityChart() {
+            const rect = velCanvas.parentElement.getBoundingClientRect();
+            const w = rect.width;
+            const h = rect.height;
+            const padL = 42, padR = 14, padT = 18, padB = 22;
+            const plotW = w - padL - padR;
+            const plotH = h - padT - padB;
+
+            velCtx.clearRect(0, 0, w, h);
+
+            // Escala vertical
+            let maxW = Math.max(params.wFinal * 1.2, 5);
+            history.forEach(pt => {
+                if (pt.w1 > maxW) maxW = pt.w1 * 1.1;
+                if (pt.w2 > maxW) maxW = pt.w2 * 1.1;
+            });
+
+            // Rejilla horizontal
+            velCtx.strokeStyle = 'rgba(51, 65, 85, 0.4)';
+            velCtx.lineWidth = 1;
+            velCtx.font = '10px JetBrains Mono, monospace';
+            velCtx.fillStyle = '#64748b';
+            velCtx.textAlign = 'right';
+
+            const steps = 4;
+            for (let i = 0; i <= steps; i++) {
+                const val = (maxW * i) / steps;
+                const y = padT + plotH - (plotH * i) / steps;
+                velCtx.beginPath();
+                velCtx.moveTo(padL, y);
+                velCtx.lineTo(w - padR, y);
+                velCtx.stroke();
+                velCtx.fillText(val.toFixed(1), padL - 6, y + 3);
+            }
+
+            // Línea de velocidad crítica estacionaria (T_max / b) si cabe en escala
+            const wCrit = params.tMax / params.b;
+            if (wCrit <= maxW) {
+                const yCrit = padT + plotH - (wCrit / maxW) * plotH;
+                velCtx.save();
+                velCtx.strokeStyle = 'rgba(244, 63, 94, 0.5)';
+                velCtx.setLineDash([4, 4]);
+                velCtx.beginPath();
+                velCtx.moveTo(padL, yCrit);
+                velCtx.lineTo(w - padR, yCrit);
+                velCtx.stroke();
+                velCtx.fillStyle = '#fb7185';
+                velCtx.textAlign = 'left';
+                velCtx.fillText(`ω_crít (${wCrit.toFixed(1)} rad/s)`, padL + 6, yCrit - 4);
+                velCtx.restore();
+            }
+
+            // Título interno
+            velCtx.fillStyle = '#94a3b8';
+            velCtx.textAlign = 'left';
+            velCtx.fillText('Velocidad Angular [rad/s]', padL, 12);
+
+            if (history.length < 2) return;
+
+            const tMin = history[0].t;
+            const tMax = Math.max(history[history.length - 1].t, tMin + 1);
+
+            const getX = t => padL + ((t - tMin) / (tMax - tMin)) * plotW;
+            const getY = val => padT + plotH - (Math.max(0, val) / maxW) * plotH;
+
+            // Trazo w1 (Motor)
+            velCtx.strokeStyle = '#38bdf8';
+            velCtx.lineWidth = 2;
+            velCtx.beginPath();
+            history.forEach((pt, idx) => {
+                const x = getX(pt.t);
+                const y = getY(pt.w1);
+                if (idx === 0) velCtx.moveTo(x, y);
+                else velCtx.lineTo(x, y);
+            });
+            velCtx.stroke();
+
+            // Trazo w2 (Agitador)
+            velCtx.strokeStyle = '#fbbf24';
+            velCtx.lineWidth = 2;
+            velCtx.beginPath();
+            history.forEach((pt, idx) => {
+                const x = getX(pt.t);
+                const y = getY(pt.w2);
+                if (idx === 0) velCtx.moveTo(x, y);
+                else velCtx.lineTo(x, y);
+            });
+            velCtx.stroke();
+        }
+
+        // Dibujo de gráfica de desfase angular delta
+        function drawDeltaChart() {
+            const rect = deltaCanvas.parentElement.getBoundingClientRect();
+            const w = rect.width;
+            const h = rect.height;
+            const padL = 42, padR = 14, padT = 18, padB = 22;
+            const plotW = w - padL - padR;
+            const plotH = h - padT - padB;
+
+            deltaCtx.clearRect(0, 0, w, h);
+
+            // Determinar rango vertical en grados
+            let maxDeg = 110;
+            let minDeg = -20;
+            history.forEach(pt => {
+                if (pt.deltaDeg > maxDeg) maxDeg = Math.min(720, pt.deltaDeg * 1.1);
+                if (pt.deltaDeg < minDeg) minDeg = Math.max(-360, pt.deltaDeg * 1.1);
+            });
+
+            const range = maxDeg - minDeg;
+            const getY = deg => padT + plotH - ((deg - minDeg) / range) * plotH;
+
+            // Zona segura (-90° a +90°)
+            const yTopSafe = Math.max(padT, getY(90));
+            const yBotSafe = Math.min(padT + plotH, getY(-90));
+            if (yBotSafe > yTopSafe) {
+                deltaCtx.fillStyle = 'rgba(16, 185, 129, 0.06)';
+                deltaCtx.fillRect(padL, yTopSafe, plotW, yBotSafe - yTopSafe);
+            }
+
+            // Línea crítica +90° (Límite de torque máximo)
+            if (90 <= maxDeg && 90 >= minDeg) {
+                const y90 = getY(90);
+                deltaCtx.save();
+                deltaCtx.strokeStyle = 'rgba(244, 63, 94, 0.65)';
+                deltaCtx.setLineDash([5, 4]);
+                deltaCtx.beginPath();
+                deltaCtx.moveTo(padL, y90);
+                deltaCtx.lineTo(w - padR, y90);
+                deltaCtx.stroke();
+                deltaCtx.fillStyle = '#fb7185';
+                deltaCtx.font = '10px JetBrains Mono, monospace';
+                deltaCtx.textAlign = 'left';
+                deltaCtx.fillText('+90° Límite de Sincronismo', padL + 6, y90 - 4);
+                deltaCtx.restore();
+            }
+
+            // Línea 0°
+            const y0 = getY(0);
+            deltaCtx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+            deltaCtx.lineWidth = 1;
+            deltaCtx.beginPath();
+            deltaCtx.moveTo(padL, y0);
+            deltaCtx.lineTo(w - padR, y0);
+            deltaCtx.stroke();
+
+            // Etiquetas eje Y
+            deltaCtx.font = '10px JetBrains Mono, monospace';
+            deltaCtx.fillStyle = '#64748b';
+            deltaCtx.textAlign = 'right';
+            deltaCtx.fillText(`${Math.round(maxDeg)}°`, padL - 6, padT + 8);
+            deltaCtx.fillText('0°', padL - 6, y0 + 3);
+            if (90 <= maxDeg) deltaCtx.fillText('90°', padL - 6, getY(90) + 3);
+
+            // Título interno
+            deltaCtx.fillStyle = '#94a3b8';
+            deltaCtx.textAlign = 'left';
+            deltaCtx.fillText('Desfase Angular δ = θ₁ - θ₂ [grados]', padL, 12);
+
+            if (history.length < 2) return;
+
+            const tMin = history[0].t;
+            const tMax = Math.max(history[history.length - 1].t, tMin + 1);
+            const getX = t => padL + ((t - tMin) / (tMax - tMin)) * plotW;
+
+            // Trazo delta
+            deltaCtx.strokeStyle = state.slipped ? '#f43f5e' : '#34d399';
+            deltaCtx.lineWidth = 2;
+            deltaCtx.beginPath();
+            history.forEach((pt, idx) => {
+                const x = getX(pt.t);
+                const clampedDeg = Math.max(minDeg, Math.min(maxDeg, pt.deltaDeg));
+                const y = getY(clampedDeg);
+                if (idx === 0) deltaCtx.moveTo(x, y);
+                else deltaCtx.lineTo(x, y);
+            });
+            deltaCtx.stroke();
+        }
+
+        function drawAll() {
+            drawRotor();
+            drawVelocityChart();
+            drawDeltaChart();
+        }
+
+        // Actualización de indicadores numéricos y diagnósticos
+        function updateTelemetryUI() {
+            document.getElementById('live-time').textContent = state.t.toFixed(2);
+            document.getElementById('live-w1').textContent = state.w1.toFixed(2);
+            document.getElementById('live-w2').textContent = state.w2.toFixed(2);
+
+            const deltaDeg = (state.delta * 180) / Math.PI;
+            document.getElementById('live-delta').textContent = deltaDeg.toFixed(1);
+            document.getElementById('live-torque').textContent = state.torque.toFixed(2);
+
+            // Factor de carga |sin(delta)|
+            const loadFactor = Math.abs(Math.sin(state.delta));
+            const loadPct = Math.round(loadFactor * 100);
+            document.getElementById('live-load-pct').textContent = `${loadPct}%`;
+            document.getElementById('live-load-bar').style.width = `${loadPct}%`;
+
+            // Estado de sincronismo y diagnóstico
+            const badge = document.getElementById('sync-status-badge');
+            const dot = document.getElementById('sync-dot');
+            const text = document.getElementById('sync-text');
+            const deltaBox = document.getElementById('live-delta-box');
+            const diagText = document.getElementById('diagnostic-text');
+
+            const wCrit = params.tMax / params.b;
+
+            if (state.slipped) {
+                badge.className = 'flex items-center gap-2.5 px-4 py-1.5 rounded-full border border-rose-500/40 bg-rose-500/15 text-rose-400 transition-all duration-300';
+                dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping';
+                text.textContent = `Desacoplado (${state.slipCount} vueltas perdidas)`;
+                deltaBox.className = 'text-lg font-mono-tech font-bold text-rose-400 mt-0.5';
+
+                if (params.wFinal > wCrit && state.w1 > wCrit) {
+                    diagText.innerHTML = `<span class="text-rose-400 font-semibold">Falla por Límite Viscoso:</span> La velocidad del motor (${state.w1.toFixed(1)} rad/s) supera la velocidad crítica estacionaria ω_crít = T_max/b (${wCrit.toFixed(1)} rad/s). El torque magnético no basta para sostener el arrastre del fluido.`;
+                } else {
+                    diagText.innerHTML = `<span class="text-rose-400 font-semibold">Desacople Transitorio (Inercia + Viscosidad):</span> El desfase δ superó los 90° durante la aceleración. El rotor magnético perdió enganche y ahora desliza con fuertes pulsaciones de torque.`;
+                }
+            } else if (Math.abs(deltaDeg) > 65) {
+                badge.className = 'flex items-center gap-2.5 px-4 py-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 text-amber-400 transition-all duration-300';
+                dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
+                text.textContent = 'Zona Crítica (δ > 65°)';
+                deltaBox.className = 'text-lg font-mono-tech font-bold text-amber-400 mt-0.5';
+                diagText.innerHTML = `<span class="text-amber-400 font-semibold">Cerca del Límite de Desenganche:</span> El acople está utilizando más del 90% de su capacidad máxima (T_max = ${params.tMax.toFixed(2)} N·m). Si δ alcanza 90°, se perderá el sincronismo.`;
+            } else {
+                badge.className = 'flex items-center gap-2.5 px-4 py-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 transition-all duration-300';
+                dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse';
+                text.textContent = 'Sincronizado';
+                deltaBox.className = 'text-lg font-mono-tech font-bold text-emerald-400 mt-0.5';
+
+                if (Math.abs(state.w1 - state.w2) < 0.05 && state.t > 0.5) {
+                    const eqDelta = (Math.asin(Math.min(1, (params.b * state.w1) / params.tMax)) * 180) / Math.PI;
+                    diagText.innerHTML = `<span class="text-emerald-400 font-semibold">Régimen Estacionario Estable:</span> El agitador sigue al motor exactamente a ${state.w2.toFixed(1)} rad/s con un ángulo de equilibrio δ_eq ≈ ${eqDelta.toFixed(1)}° para compensar la viscosidad.`;
+                } else {
+                    diagText.innerHTML = `El acople magnético transmite el torque necesario (J·α₂ + b·ω₂) manteniendo el desfase δ dentro del margen estable (< 90°).`;
+                }
+            }
+        }
+
+        // Bucle principal de animación
+        let lastFrameTime = null;
+        function animate(timestamp) {
+            if (!lastFrameTime) lastFrameTime = timestamp;
+            const elapsed = Math.min(0.05, (timestamp - lastFrameTime) / 1000); // cap dt frame a 50ms
+            lastFrameTime = timestamp;
+
+            if (state.running) {
+                const subSteps = 20;
+                const dt = elapsed / subSteps;
+                for (let i = 0; i < subSteps; i++) {
+                    stepPhysics(dt);
+                }
+
+                // Grabar punto en historial cada ~0.04s simulados
+                if (state.t - lastRecordTime >= 0.04) {
+                    recordHistoryPoint();
+                    lastRecordTime = state.t;
+                }
+
+                updateTelemetryUI();
+                drawAll();
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        // Actualizar cálculos analíticos de referencia
+        function updateCalculatedLimits() {
+            const wCrit = params.tMax / params.b;
+            const aCrit = params.tMax / params.J;
+            document.getElementById('calc-wcrit').textContent = `${wCrit.toFixed(1)} rad/s`;
+            document.getElementById('calc-acrit').textContent = `${aCrit.toFixed(1)} rad/s²`;
+        }
+
+        // Sincronizar controles UI con el objeto params
+        function bindControls() {
+            const profileSelect = document.getElementById('profile-type');
+            const wFinalInput = document.getElementById('param-wfinal');
+            const tRampInput = document.getElementById('param-tramp');
+            const tMaxInput = document.getElementById('param-tmax');
+            const inertiaInput = document.getElementById('param-inertia');
+            const viscInput = document.getElementById('param-visc');
+
+            profileSelect.addEventListener('change', (e) => {
+                params.profile = e.target.value;
+                document.getElementById('container-tramp').style.opacity = params.profile === 'step' ? '0.4' : '1';
+                resetSimulation();
+            });
+
+            wFinalInput.addEventListener('input', (e) => {
+                params.wFinal = parseFloat(e.target.value);
+                document.getElementById('val-wfinal').textContent = params.wFinal.toFixed(1);
+            });
+
+            tRampInput.addEventListener('input', (e) => {
+                params.tRamp = parseFloat(e.target.value);
+                document.getElementById('val-tramp').textContent = params.tRamp.toFixed(1);
+            });
+
+            tMaxInput.addEventListener('input', (e) => {
+                params.tMax = parseFloat(e.target.value);
+                document.getElementById('val-tmax').textContent = params.tMax.toFixed(2);
+                updateCalculatedLimits();
+            });
+
+            inertiaInput.addEventListener('input', (e) => {
+                params.J = parseFloat(e.target.value);
+                document.getElementById('val-inertia').textContent = params.J.toFixed(2);
+                updateCalculatedLimits();
+            });
+
+            viscInput.addEventListener('input', (e) => {
+                params.b = parseFloat(e.target.value);
+                document.getElementById('val-visc').textContent = params.b.toFixed(2);
+                updateCalculatedLimits();
+            });
+
+            document.getElementById('btn-play-pause').addEventListener('click', () => {
+                state.running = !state.running;
+                updatePlayPauseUI();
+            });
+
+            document.getElementById('btn-reset').addEventListener('click', () => {
+                resetSimulation();
+                drawAll();
+            });
+        }
+
+        function updatePlayPauseUI() {
+            const iconPause = document.getElementById('icon-pause');
+            const iconPlay = document.getElementById('icon-play');
+            const btnText = document.getElementById('btn-play-text');
+            if (state.running) {
+                iconPause.classList.remove('hidden');
+                iconPlay.classList.add('hidden');
+                btnText.textContent = 'Pausar';
+            } else {
+                iconPause.classList.add('hidden');
+                iconPlay.classList.remove('hidden');
+                btnText.textContent = 'Reanudar';
+            }
+        }
+
+        // Aplicar escenarios preconfigurados
+        window.applyPreset = function(presetName) {
+            const presets = {
+                safe_ramp: {
+                    profile: 'ramp',
+                    wFinal: 15.0,
+                    tRamp: 5.0,
+                    tMax: 2.5,
+                    J: 0.25,
+                    b: 0.12
+                },
+                inertia_slip: {
+                    profile: 'ramp',
+                    wFinal: 18.0,
+                    tRamp: 1.0, // Aceleración de 18 rad/s² -> J*alpha = 0.45*18 = 8.1 N·m > T_max
+                    tMax: 2.5,
+                    J: 0.45,
+                    b: 0.10
+                },
+                viscous_limit: {
+                    profile: 'scurve',
+                    wFinal: 22.0, // w_crit = 2.0 / 0.15 = 13.3 rad/s -> falla al pasar 13.3
+                    tRamp: 6.0,
+                    tMax: 2.0,
+                    J: 0.20,
+                    b: 0.15
+                },
+                scurve_rescue: {
+                    profile: 'scurve',
+                    wFinal: 18.0,
+                    tRamp: 3.5,
+                    tMax: 2.8,
+                    J: 0.30,
+                    b: 0.12
+                }
+            };
+
+            const p = presets[presetName];
+            if (!p) return;
+
+            Object.assign(params, p);
+
+            // Actualizar sliders y selects
+            document.getElementById('profile-type').value = params.profile;
+            document.getElementById('param-wfinal').value = params.wFinal;
+            document.getElementById('val-wfinal').textContent = params.wFinal.toFixed(1);
+
+            document.getElementById('param-tramp').value = params.tRamp;
+            document.getElementById('val-tramp').textContent = params.tRamp.toFixed(1);
+            document.getElementById('container-tramp').style.opacity = params.profile === 'step' ? '0.4' : '1';
+
+            document.getElementById('param-tmax').value = params.tMax;
+            document.getElementById('val-tmax').textContent = params.tMax.toFixed(2);
+
+            document.getElementById('param-inertia').value = params.J;
+            document.getElementById('val-inertia').textContent = params.J.toFixed(2);
+
+            document.getElementById('param-visc').value = params.b;
+            document.getElementById('val-visc').textContent = params.b.toFixed(2);
+
+            updateCalculatedLimits();
+            resetSimulation();
+            drawAll();
+        };
+
+        // Inicialización al cargar la ventana
+        window.addEventListener('resize', resizeCanvases);
+        window.onload = function() {
+            bindControls();
+            updateCalculatedLimits();
+            resetSimulation();
+            resizeCanvases();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
