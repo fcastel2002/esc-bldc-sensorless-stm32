@@ -115,7 +115,9 @@ $T_s = \SI{2}{ms}$), acompañado de un tope conservador de consigna
 líquido. El modelo en Simulink reproduce el banco dentro del \SI{5}{\percent}
 en régimen permanente y concuerda con el lazo cerrado de
 \SIrange{1000}{1250}{rpm} (\SI{6}{\percent} de sobrepaso y establecimiento en
-torno a \SI{1}{s}).\par}
+torno a \SI{1}{s}). En una subida de \SIrange{1000}{2800}{rpm} con agua,
+la barra siguió al rotor a \SI{800}{rpm/s} y perdió el sincronismo a
+\SI{1200}{rpm/s}.\par}
 \vspace{6pt}
 {\color{azul!25}\hrule height 0.5pt}
 
@@ -186,10 +188,9 @@ Tres restricciones físicas condicionan el problema:
     umbral del comparador y no hay lectura. El arranque se hace en lazo abierto
     y el control cierra recién por encima de $n_{\mathrm{ciego}}$.
   \item[Acople de par limitado] El acople magnético transmite como máximo
-    $T_{\max}$. Si el fluido exige un par mayor, la barra se desengancha y el
-    lazo no lo detecta porque sólo mide $\omega_1$. Por ello el desenganche se
-    incorpora al modelo y se acota la consigna por debajo de la velocidad límite
-    $n_{\mathrm{dec}}$ de cada fluido.
+    $T_{\max}$. La barra puede perder el sincronismo tanto por el arrastre
+    del fluido como por la aceleración requerida. El lazo sólo mide $\omega_1$,
+    por lo que se limitan la velocidad y la pendiente de la consigna.
   \item[Actuación acotada y unipolar] El ciclo de trabajo $d$ del PWM opera
     entre un mínimo y el \SI{100}{\percent}, y el puente L298N no puede imponer
     corriente de frenado ante reducciones moderadas de $d$. En la práctica, las
@@ -407,14 +408,24 @@ La dinámica mecánica acopla dos inercias —rotor con imán impulsor ($J_1$) y
 barra agitadora ($J_2$)— vinculadas por el campo magnético:
 \begin{align}
   J_1\,\frac{d\omega_1}{dt} &= k\,i - B_1\,\omega_1 - T_c, \label{eq:rotor} \\
-  J_2\,\frac{d\omega_2}{dt} &= T_c - T_f(\omega_2, \rho, \mu), \label{eq:barra}
+  J_2\,\frac{d\omega_2}{dt} &= T_c - T_f(\omega_2, \rho, \mu), \label{eq:barra}\\
+  \frac{d\delta}{dt} &= \omega_1-\omega_2,\qquad
+  T_c = T_{\max}\sin\delta . \label{eq:desfase}
 \end{align}
-donde $B_1\,\omega_1$ representa la fricción de los rodamientos y $T_f$ el par
-resistente del fluido más el roce de la barra con el fondo. Para dos imanes
-dipolares separados un ángulo $\delta = \theta_1 - \theta_2$, el par transmitido
-es $T_c = T_{\max}\sin\delta$: para ángulos pequeños actúa como un resorte de
-rigidez $T_{\max}$, y si el fluido demanda más que $T_{\max}$ la barra se
-desengancha.
+Aquí $B_1\,\omega_1$ representa la fricción de los rodamientos y $T_f$ incluye
+el arrastre del fluido y el roce de la barra con el fondo. En el vector de
+estados de la planta $x=[i,\omega_1,\omega_2,\delta]^\mathsf{T}$, el cuarto
+estado es el desfase
+$\delta=\theta_1-\theta_2$ entre el imán impulsor y la barra. Este ángulo
+acumula la diferencia de velocidades. Cuando ambas se igualan, el desfase se
+mantiene y permite transmitir el par que exige la carga.
+
+Para un par de polos, la rigidez angular del acople es
+$dT_c/d\delta=T_{\max}\cos\delta$. Si la barra se atrasa, el par crece
+hasta alcanzar $T_{\max}$ a $90^\circ$. Entre $90^\circ$ y $180^\circ$,
+un atraso adicional reduce el par y puede agravar la pérdida de velocidad.
+La aproximación $T_c\simeq T_{\max}\delta$ para ángulos pequeños pierde
+este máximo y no permite estudiar el desenganche.
 
 Con las dimensiones de la barra (\SI{23}{mm} de largo, \SI{7,7}{mm} de diámetro
 y \SI{3,5}{g}), su inercia es
@@ -457,7 +468,8 @@ primer orden, período natural $T_r$ para el acople).}
 \label{tab:dinamicas}
 \end{table}
 
-En la escala del control de velocidad, el acople puede considerarse rígido
+Para pequeñas perturbaciones con la barra acoplada, el modelo nominal
+con la inercia geométrica permite considerar el acople rígido
 ($\omega_2 \approx \omega_1 = \omega$), y al sumar~\eqref{eq:rotor}
 y~\eqref{eq:barra} el par interno $T_c$ se cancela:
 \begin{equation}
@@ -725,10 +737,11 @@ unipolar):
 El modelo de primer orden~\eqref{eq:planta} basta para el diseño porque la
 frecuencia de cruce del lazo ($f_c \approx \SI{1,3}{Hz}$, equivalente a
 $\omega_c \approx \SI{8}{rad/s}$) queda más de una década por debajo de la
-resonancia del acople ($f_r \approx \SI{19}{Hz}$) y más de dos décadas por
+resonancia nominal del acople ($f_r \approx \SI{19}{Hz}$) y más de dos décadas por
 debajo de la frecuencia de corte eléctrica ($f_{\mathrm{el}} \approx \SI{320}{Hz}$
-con la resistencia total del lazo; tabla~\ref{tab:dinamicas}). Como el fluido
-varía muy poco $K$ y $\tau$, alcanza un único juego de ganancias.
+con la resistencia total del lazo, tabla~\ref{tab:dinamicas}). Esta separación
+corresponde a $J_2$ geométrica. Para las rampas que pueden desenganchar la
+barra se conserva la dinámica del acople (sección~\ref{sec:rampas}).
 
 El PI toma el error en rpm y produce una cuenta $u \in [100,\,2000]$
 ($d = u/2000$, saturación entre \SIlist{5;100}{\percent}), de modo que la
@@ -950,7 +963,7 @@ tope de \SI{2660}{rpm}, por debajo de las \SI{2800}{rpm} reales.
 
 \subsection{Modelo no lineal frente al banco}\label{sec:validacion-modelo}
 
-El modelo no lineal~\eqref{eq:electrica}--\eqref{eq:barra} se implementó en
+El modelo no lineal~\eqref{eq:electrica}--\eqref{eq:desfase} se implementó en
 Simulink con $k = \SI{0,016}{V.s/rad}$, $R = \SI{5,7}{\ohm}$, los valores de
 $B$ obtenidos en la sección~\ref{sec:fisicos} y un par seco de \SI{3e-4}{N.m}. La caída
 $V_0 = \SI{1,1}{V}$ se ajustó para coincidir con el banco en agua a
@@ -1006,8 +1019,9 @@ curva) y un \SI{11}{\percent} mayor en aire (\SI{6550}{rpm} frente a
 \SI{7280}{rpm}). Como $B = B_t - k^2/R$ surge de restar dos magnitudes muy
 cercanas, un \SI{7}{\percent} de diferencia en $K$ se amplifica a un
 \SI{35}{\percent} en $B$. No se reajusta el modelo porque el diseño depende de
-$K$, cuyos márgenes ya cubren hasta \SI{7300}{rpm}. Queda pendiente contrastar
-la simulación con los ensayos de escalón para validar $J$ y $\tau$.
+$K$, cuyos márgenes ya cubren hasta \SI{7300}{rpm}. La sección~\ref{sec:rampas}
+contrasta las inercias del barrido con las rampas y compara dos de ellas con el escalón positivo
+desde \SI{1000}{rpm}.
 
 \subsection{Desempeño en lazo cerrado}\label{sec:lazo-cerrado}
 
@@ -1055,6 +1069,189 @@ la simulación para comparar la forma de la respuesta.
     (hasta \SI{40}{rpm}) reflejan el registro de telemetría cada \SI{0,1}{s}.
 \end{itemize}
 
+\subsection{Desenganche durante una rampa de velocidad}\label{sec:rampas}
+
+En tres ensayos con \SI{300}{cm^3} de agua, el motor pasó de \SI{1000}{rpm}
+a \SI{2800}{rpm}. La barra siguió al imán con rampas de 400 y \SI{800}{rpm/s}
+y se soltó con \SI{1200}{rpm/s}. En los tres casos el motor alcanzó la
+consigna. El estado de la barra se observó en el banco, ya que los registros
+de velocidad sólo miden el rotor.
+
+\textbf{Estimación de la inercia efectiva.}
+Para representar la parte del líquido que la barra acelera se ensayó
+$J_{2,\mathrm{ef}}=J_2+J_{\text{líquido,eq}}$ en~\eqref{eq:barra},
+sin modificar $J_1$ ni agregar estados a la planta. Mientras la barra
+acompaña al rotor, $\dot\omega_2\simeq\dot\omega_1=\alpha$ y
+\begin{equation}
+ T_{\max}\sin\delta \simeq T_f(\omega_2)+J_{2,\mathrm{ef}}\,\alpha,
+ \qquad \alpha=\frac{\pi}{30}\frac{dn_1}{dt}.
+ \label{eq:margen-rampa}
+\end{equation}
+La velocidad determina el arrastre y la aceleración consume parte del par
+que queda disponible. Con $J_2$ geométrica, incluso a \SI{1200}{rpm/s}
+el término inercial es de sólo \SI{0,021}{mN.m}.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \begin{axis}[estilo, width=0.82\linewidth, height=4.55cm,
+      xmin=0, xmax=180, ymin=0, ymax=2.65, xtick={0,30,...,180},
+      ytick={0,1.15,2.3}, xlabel={Desfase $\delta$ [$^\circ$]},
+      ylabel={$T_c$ [\si{mN.m}]}]
+    \addplot[gris,densely dotted,thick] coordinates {(90,0) (90,2.3)};
+    \addplot[azul,very thick,domain=0:90,samples=46] {2.3*sin(x)};
+    \addplot[rojo,very thick,domain=90:180,samples=46] {2.3*sin(x)};
+    \addplot[acento,thick,dashed,mark=*,mark size=2pt] coordinates {(30,1.15) (150,1.15)};
+    \node[font=\footnotesize,anchor=south] at (axis cs:90,2.25) {$T_{\max}$};
+    \node[font=\footnotesize,azul] at (axis cs:51,0.58) {El par aumenta};
+    \node[font=\footnotesize,rojo] at (axis cs:129,0.58) {El par disminuye};
+  \end{axis}
+\end{tikzpicture}
+\caption{A $30^\circ$ y $150^\circ$ el acople transmite el mismo par.
+Si la barra se atrasa un poco más, el par crece en el primer caso y
+disminuye en el segundo.}
+\label{fig:par-angulo}
+\end{figure}
+
+\textbf{Rozamiento experimental.}
+Con~\eqref{eq:despeje}, $B=kV_{\mathrm{bus}}/(RK)-k^2/R$. Las ganancias
+de los escalones positivos en aire y en agua (6551 y \SI{5902}{rpm} por
+unidad de ciclo de trabajo, convertidas a rad/s) dan
+\[
+ b_{\mathrm{fl}}=B_{\mathrm{agua}}-B_{\mathrm{aire}}
+ =(10{,}9505-5{,}4162)\,10^{-6}\simeq \SI{5,5343e-6}{N.m.s/rad}.
+\]
+La diferencia aísla el arrastre del agua. Se mantuvo este valor en las
+18 simulaciones, suponiendo que el ensayo con \SI{266}{cm^3} aproxima el
+de \SI{300}{cm^3}. Con $T_{C2}=\SI{0,10}{mN.m}$ y
+$b_2=\SI{1e-6}{N.m.s/rad}$, el par disponible a \SI{2800}{rpm} es
+$T_{\max}-T_{C2}-(b_2+b_{\mathrm{fl}})\omega_2\simeq\SI{0,284}{mN.m}$.
+
+\textbf{Barrido de inercias.}
+Con el PI y el sensor virtual en lazo cerrado se ensayaron seis inercias.
+Tras \SI{6}{s} a \SI{1000}{rpm}, la consigna aumentó cada \SI{2}{ms}
+y se mantuvo \SI{1,5}{s} al llegar a \SI{2800}{rpm}. Se registró una
+vuelta perdida cuando $|\delta(t)-\delta(0)|\geq 2\pi$ por primera vez.
+
+Se tomaron como referencias la barra sola y la hipótesis inicial de
+$30J_2$. La primera conservó el acople en las tres rampas y la segunda
+perdió una vuelta ya a \SI{800}{rpm/s}. Se exploraron entonces los factores
+18, 20, 22 y 24, manteniendo constantes el rozamiento, el par máximo,
+la inercia del rotor y las ganancias del PI. El criterio de selección fue
+conservar el sincronismo a 400 y \SI{800}{rpm/s} y perderlo a
+\SI{1200}{rpm/s}.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{lccc}
+  \toprule
+  Inercia & \SI{400}{rpm/s} & \SI{800}{rpm/s} & \SI{1200}{rpm/s} \\
+  \midrule
+  Banco & Acoplada & Acoplada & Desenganchada \\
+  \midrule
+  $J_2$    & $61{,}8^\circ$ & $62{,}3^\circ$ & $62{,}9^\circ$ \\
+  $18J_2$  & $68{,}0^\circ$ & $77{,}5^\circ$ & $97{,}5^\circ$ \\
+  $20J_2$  & $69{,}0^\circ$ & $80{,}8^\circ$ & \SI{1,7580}{s} \\
+  $\mathbf{22J_2}$ & $\mathbf{70{,}0^\circ}$ & $\mathbf{84{,}9^\circ}$ & \textbf{1,6835 s} \\
+  $24J_2$  & $71{,}1^\circ$ & $90{,}2^\circ$ & \SI{1,6360}{s} \\
+  $30J_2$  & $74{,}6^\circ$ & \SI{2,4795}{s} & \SI{1,5050}{s} \\
+  \bottomrule
+\end{tabular}
+\caption{Simulink frente al banco. Los grados indican el desfase máximo sin
+vuelta perdida. Los segundos indican el tiempo hasta perder una vuelta
+desde el inicio de la rampa.}
+\label{tab:rampas}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \begin{axis}[estilo, width=0.455\linewidth, height=5.7cm,
+      xmin=0, xmax=6, ymin=0, ymax=180, ytick={0,45,90,135,180},
+      xlabel={$t$ [s]}, ylabel={Desfase $\delta$ [$^\circ$]},
+      legend pos=north east, legend style={draw=none,font=\footnotesize},
+      unbounded coords=jump, filter discard warning=false]
+    \addplot[gris,densely dotted,thick,forget plot] coordinates {(0,90) (6,90)};
+    \addplot[azul,very thick] table[x=t_s,y=d400] {datos/rampas.dat};
+    \addlegendentry{\SI{400}{rpm/s}}
+    \addplot[acento,very thick,dashed] table[x=t_s,y=d800] {datos/rampas.dat};
+    \addlegendentry{\SI{800}{rpm/s}}
+    \addplot[rojo,very thick,restrict y to domain=0:220]
+      table[x=t_s,y=d1200] {datos/rampas.dat};
+    \addlegendentry{\SI{1200}{rpm/s}}
+  \end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+  \begin{axis}[estilo, width=0.455\linewidth, height=5.7cm,
+      xmin=0, xmax=3, ymin=0, ymax=3200, ytick={0,700,1400,2100,2800},
+      xlabel={$t$ [s]}, ylabel={Velocidad [rpm]},
+      legend pos=north west,legend style={draw=none,font=\footnotesize},
+      unbounded coords=jump, filter discard warning=false]
+    \addplot[azul,very thick] table[x=t_s,y=rotor1200] {datos/rampas.dat};
+    \addlegendentry{Rotor}
+    \addplot[rojo,thick,dashed] table[x=t_s,y=barra1200] {datos/rampas.dat};
+    \addlegendentry{Barra}
+  \end{axis}
+\end{tikzpicture}
+\caption{Simulink con $J_{2,\mathrm{ef}}=22J_2$. A la izquierda, el desfase
+para las tres rampas. La línea punteada marca el máximo de par y la curva roja
+continúa fuera de escala. A la derecha, a \SI{1200}{rpm/s} el PI recupera
+la velocidad del rotor mientras la barra se frena.}
+\label{fig:rampas}
+\end{figure}
+
+Con $18J_2$ la barra recuperó el sincronismo tras alcanzar $97{,}5^\circ$.
+Con $30J_2$ se soltó incluso a \SI{800}{rpm/s}. Sólo $20J_2$, $22J_2$ y
+$24J_2$ reprodujeron los tres resultados del banco (tabla~\ref{tab:rampas}).
+Se eligió el valor intermedio $22J_2=\SI{3,74e-6}{kg.m^2}$ como ajuste
+representativo. Estos ensayos no distinguen entre los tres valores.
+
+A \SI{1200}{rpm/s}, el par alcanzó su máximo a los \SI{1,43}{s}
+(figura~\ref{fig:par-angulo}). Al terminar la rampa a los \SI{1,50}{s},
+el desfase ya era de $104^\circ$. La barra perdió una vuelta a los
+\SI{1,68}{s} (figura~\ref{fig:rampas}). El registro del motor no permite
+validar ese instante en el banco.
+
+\textbf{Alcance de la inercia equivalente.}
+Se verificó el efecto del ajuste sobre el escalón en lazo abierto de
+$\Delta d=0{,}0491$ desde \SI{1000}{rpm} con los parámetros de \SI{266}{cm^3}
+de agua (tabla~\ref{tab:escalones}). Se midió el tiempo hasta alcanzar el
+\SI{63,2}{\percent} del incremento de velocidad. En los dos registros del
+banco, la primera muestra que superó ese nivel fue la de \SI{600}{ms}
+(muestreo cada \SI{24}{ms}, valor final promediado en las últimas 20 muestras).
+En Simulink se obtuvieron \SI{605}{ms} con $J_2$ y \SI{674}{ms} con $22J_2$,
+con un incremento final de unas \SI{290}{rpm} en ambos casos
+(figura~\ref{fig:escalon-inercia}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \begin{axis}[estilo,width=0.87\linewidth,height=5cm,xmin=0,xmax=1.5,
+      ymin=0,ymax=285, xlabel={$t$ [s]},ylabel={$\Delta n_1$ [rpm]},
+      legend pos=south east,legend style={draw=none,font=\footnotesize},
+      unbounded coords=jump,filter discard warning=false]
+    \addplot[azul,very thick] table[x=t_s,y=dn1] {datos/rampas.dat};
+    \addlegendentry{Simulink con $J_2$}
+    \addplot[rojo,thick,dashed] table[x=t_s,y=dn22] {datos/rampas.dat};
+    \addlegendentry{Simulink con $22J_2$}
+    \addplot[acento,only marks,mark=*,mark size=1pt]
+      table[x=t_s,y expr=\thisrow{agua}-999.4] {datos/escalones.dat};
+    \addlegendentry{Banco}
+  \end{axis}
+\end{tikzpicture}
+\caption{Escalón de ciclo de trabajo con \SI{266}{cm^3} de agua.
+Se muestra el primer ensayo de la tabla~\ref{tab:escalones} en agua,
+restando la velocidad media previa de \SI{999,4}{rpm}.}
+\label{fig:escalon-inercia}
+\end{figure}
+
+Además, con la misma aproximación de la tabla~\ref{tab:dinamicas}, la
+frecuencia del acople bajaría de 19 a \SI{3,9}{Hz}, mucho más cerca del
+cruce del lazo a \SI{1,3}{Hz}. Por ello se conserva la inercia geométrica
+para la sintonía y se limita el uso de $22J_2$ al estudio de estas rampas.
+Los ensayos corresponden a dos volúmenes distintos y no permiten identificar
+una única inercia para todas las condiciones.
+
 % =====================================================================
 \section{Conclusiones y trabajo pendiente}
 % =====================================================================
@@ -1080,6 +1277,10 @@ un modelo cuyos parámetros dominantes fueron medidos directamente en el banco:
     desenganche, es posible predecir $n_{\mathrm{dec}}$ desde $\rho$ y $\mu$
     (error del \SI{12}{\percent} en azúcar, dominado por la densidad) y cargar
     un límite conservador de $0{,}85\,n_{\mathrm{dec}}$.
+  \item \textbf{Influencia de la aceleración.} Al subir a \SI{2800}{rpm}, la
+    barra siguió al motor a \SI{800}{rpm/s} y se soltó a \SI{1200}{rpm/s}.
+    El ajuste con $22J_2$ reprodujo esta diferencia, aunque sobreestimó
+    el tiempo de respuesta al escalón.
 \end{itemize}
 
 El límite práctico del modelo apareció en la sintonía: con $K_p = \num{2,0}$ la
@@ -1088,14 +1289,16 @@ conmutación sin sensores.
 
 \textbf{Trabajo pendiente:}
 \begin{itemize}
-  \item Contrastar la simulación con los ensayos de escalón en lazo abierto para
-    validar $J$ y $\tau$.
+  \item Medir la velocidad de la barra junto con la del rotor. Repetir el
+    escalón y ensayar rampas entre 800 y \SI{1200}{rpm/s} con el mismo
+    volumen, sin reajustar la inercia.
   \item Validar la predicción de desenganche con un segundo líquido (por
     ejemplo, solución salina, densa pero poco viscosa) para confirmar el peso de
     la densidad.
 \end{itemize}
 
 % =====================================================================
+\clearpage
 \begin{thebibliography}{9}
 \small\setlength{\itemsep}{2pt}\setlength{\parsep}{0pt}
 \bibitem{castel-esc}
