@@ -1,10 +1,12 @@
 # Cómo funciona `desenganche_rampas.m`
 
-**La pregunta del ensayo** es por qué el motor llega a 2800 rpm en las tres rampas y la cápsula sólo lo sigue en dos. Para estudiarlo, [la función de MATLAB](desenganche_rampas.m) prepara las entradas, ejecuta [el modelo de Simulink](modelado_agitador.mdl) ocho veces y analiza sus señales. Las ecuaciones del motor, el PI, el sensor y el acople están en el diagrama.
+**La pregunta del ensayo** es por qué el motor llega a 2800 rpm en las tres rampas y la cápsula sólo lo sigue en dos. Para estudiarlo, [la función de MATLAB](desenganche_rampas.m) prepara las entradas, ejecuta [el modelo de Simulink](modelado_agitador.mdl) y analiza sus señales. Las ecuaciones del motor, el PI, el sensor y el acople están en el diagrama.
+
+La comparación habitual hace ocho corridas. Para reproducir el barrido de la [tabla 7 del informe](../tf_control_y_sistemas/informe/informe_v2.pdf#page=15), pedí la tercera salida. Así se ejecutan las 18 rampas y los dos escalones.
 
 | Ensayo | Qué se impone | Qué se compara | Corridas |
 |---|---|---|---|
-| Rampa con 300 cm³ de agua | La consigna del PI sube de 1000 a 2800 rpm | Tres pendientes con dos inercias | 6 |
+| Rampa con 300 cm³ de agua | La consigna del PI sube de 1000 a 2800 rpm | Tres pendientes con dos o seis inercias | 6 o 18 |
 | Escalón con 266 cm³ de agua | El ciclo de trabajo aumenta 4,91 puntos porcentuales | La rapidez de respuesta con ambas inercias | 2 |
 
 Para seguir un caso de punta a punta, fijate en **`res(1,3)`**. Corresponde a la inercia efectiva y la rampa de 1200 rpm/s. En esa corrida el motor se aleja una vuelta completa de la cápsula.
@@ -28,12 +30,14 @@ Desde `simulacion_agitador`, con `modelado_agitador` cerrado, pedí la tercera s
 [res, escalon, barrido] = desenganche_rampas();
 factores = [barrido(:,1).factor]';
 tiempos = reshape([barrido.vuelta],size(barrido));
-disp([factores tiempos])
+picos = arrayfun(@(s) max(s.delta),barrido);
+picos(isfinite(tiempos)) = NaN;
+disp([factores picos tiempos])
 coinciden = isnan(tiempos(:,1)) & isnan(tiempos(:,2)) & isfinite(tiempos(:,3));
 assert(isequal(sort(factores(coinciden)),[20;22;24]))
 ```
 
-Cada fila muestra el factor y el tiempo de la primera vuelta perdida a 400, 800 y 1200 rpm/s. Las filas siguen el orden `[22 1 18 20 24 30]`. Los factores 20, 22 y 24 deben dar `NaN` en las dos primeras rampas y un tiempo finito en la última. `res` conserva las primeras dos filas para que las gráficas y el uso habitual sigan funcionando.
+Cada fila muestra el factor, tres picos en grados y tres tiempos en segundos. Cada grupo sigue el orden 400, 800 y 1200 rpm/s. Cuando se pierde una vuelta se informa el tiempo y se deja el pico en `NaN`. Si la barra permanece acoplada se informa el pico y se deja el tiempo en `NaN`. Las filas siguen el orden `[22 1 18 20 24 30]`. La comprobación identifica los factores que reproducen el banco. `res` conserva las primeras dos filas.
 
 ## Cómo ejecutar la función y ver qué está pasando
 
