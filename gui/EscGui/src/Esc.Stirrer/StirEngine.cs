@@ -203,7 +203,8 @@ public sealed class StirEngine(IStirrerDrive drive, TimeProvider? timeProvider =
         if (_phase == StirPhase.Paused)
         {
             // The motor is off: losing the link here does not end the program.
-            if (_resumeRequested && _phaseTime >= StirProgram.MinCoastDown) await SpinUpAsync().ConfigureAwait(false);
+            if (_resumeRequested && _phaseTime >= StirProgram.MinCoastDown && _drive.Status.Activity == MotorActivity.Stopped)
+                await SpinUpAsync().ConfigureAwait(false);
             return;
         }
 
@@ -240,7 +241,8 @@ public sealed class StirEngine(IStirrerDrive drive, TimeProvider? timeProvider =
                 break;
 
             case StirPhase.ReversePause:
-                if (_phaseTime >= _program.ReversePause) await SpinUpAsync().ConfigureAwait(false);
+                if (_phaseTime >= _program.ReversePause && status.Activity == MotorActivity.Stopped)
+                    await SpinUpAsync().ConfigureAwait(false);
                 break;
         }
     }
@@ -298,7 +300,8 @@ public sealed class StirEngine(IStirrerDrive drive, TimeProvider? timeProvider =
 
     private async Task<bool> FailIfNotTurningAsync(DriveStatus status, TimeSpan waited, string message)
     {
-        bool gaveUp = status.Activity is MotorActivity.Stopped or MotorActivity.Busy && waited >= UnexpectedStopGrace;
+        bool gaveUp = status.Activity is MotorActivity.Stopped or MotorActivity.Braking or MotorActivity.Busy
+            && waited >= UnexpectedStopGrace;
         if (!gaveUp && waited < LockTimeout) return false;
         await EndAsync(StirOutcome.Fault, message).ConfigureAwait(false);
         return true;

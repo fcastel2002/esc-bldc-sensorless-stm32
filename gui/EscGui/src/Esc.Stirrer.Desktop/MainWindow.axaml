@@ -67,6 +67,11 @@
                     </DataTemplate>
                   </ListBox.ItemTemplate>
                 </ListBox>
+                <StackPanel Orientation="Horizontal" Spacing="16" IsEnabled="{Binding Display.CanEdit}">
+                  <TextBlock Classes="label" Text="Sentido de giro:" />
+                  <RadioButton GroupName="BasicDir" Content="Sentido A" IsChecked="{Binding BasicForward}" />
+                  <RadioButton GroupName="BasicDir" Content="Sentido B" IsChecked="{Binding BasicReverse}" />
+                </StackPanel>
                 <TextBlock Classes="muted" TextWrapping="Wrap" Text="Puede cambiar de nivel durante la agitación." />
               </StackPanel>
             </Border>
@@ -75,11 +80,12 @@
           <TabItem Header="Perfil" IsEnabled="{Binding Display.CanEdit}">
             <Border Classes="page">
               <Grid RowDefinitions="Auto,*,Auto,80" RowSpacing="6">
-                <Grid ColumnDefinitions="34,120,120,120,*" Margin="4,0">
+                <Grid ColumnDefinitions="28,104,80,76,92,*" Margin="4,0">
                   <TextBlock Text="N.º" Classes="muted" />
-                  <TextBlock Grid.Column="1" Text="Velocidad (rpm)" Classes="muted" />
+                  <TextBlock Grid.Column="1" Text="Velocidad" Classes="muted" />
                   <TextBlock Grid.Column="2" Text="Minutos" Classes="muted" />
                   <TextBlock Grid.Column="3" Text="Segundos" Classes="muted" />
+                  <TextBlock Grid.Column="4" Text="Sentido" Classes="muted" />
                 </Grid>
                 <Border Grid.Row="1" Background="White" BorderBrush="#8A95A1" BorderThickness="1">
                   <ScrollViewer>
@@ -87,12 +93,13 @@
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:StepItem">
                           <Border Classes="step" Classes.current="{Binding IsCurrent}">
-                            <Grid ColumnDefinitions="34,120,120,120,*">
+                            <Grid ColumnDefinitions="28,104,80,76,92,*">
                               <TextBlock Text="{Binding Number}" Classes="label" />
-                              <NumericUpDown Grid.Column="1" Value="{Binding Rpm}" Minimum="200" Maximum="5400" Increment="50" Margin="0,0,8,0" />
-                              <NumericUpDown Grid.Column="2" Value="{Binding Minutes}" Minimum="0" Maximum="999" Margin="0,0,8,0" />
-                              <NumericUpDown Grid.Column="3" Value="{Binding Seconds}" Minimum="0" Maximum="59" Margin="0,0,8,0" />
-                              <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="3" HorizontalAlignment="Right">
+                              <NumericUpDown Grid.Column="1" Value="{Binding Rpm}" Minimum="200" Maximum="5400" Increment="50" Margin="0,0,6,0" />
+                              <NumericUpDown Grid.Column="2" Value="{Binding Minutes}" Minimum="0" Maximum="999" Margin="0,0,6,0" />
+                              <NumericUpDown Grid.Column="3" Value="{Binding Seconds}" Minimum="0" Maximum="59" Margin="0,0,6,0" />
+                              <Button Grid.Column="4" Content="{Binding DirectionText}" Click="OnStepToggleDirection" Margin="0,0,6,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" ToolTip.Tip="Alternar sentido del escalón" />
+                              <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="3" HorizontalAlignment="Right">
                                 <Button Classes="small" Content="▲" Click="OnStepUp" ToolTip.Tip="Subir" />
                                 <Button Classes="small" Content="▼" Click="OnStepDown" ToolTip.Tip="Bajar" />
                                 <Button Classes="small" Content="✕" Click="OnStepRemove" ToolTip.Tip="Quitar" />
@@ -122,10 +129,10 @@
                   <TextBlock Classes="label" Text="Velocidad:" />
                   <NumericUpDown Grid.Column="1" Value="{Binding AlternatingRpm}" Minimum="200" Maximum="5400" Increment="50" />
                   <TextBlock Classes="label muted" Grid.Column="2" Text="rpm" />
-                  <TextBlock Classes="label" Grid.Row="1" Text="Tiempo en sentido horario:" />
+                  <TextBlock Classes="label" Grid.Row="1" Text="Tiempo en sentido A:" />
                   <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding ForwardSeconds}" Minimum="1" Maximum="3600" />
                   <TextBlock Classes="label muted" Grid.Row="1" Grid.Column="2" Text="segundos" />
-                  <TextBlock Classes="label" Grid.Row="2" Text="Tiempo en sentido antihorario:" />
+                  <TextBlock Classes="label" Grid.Row="2" Text="Tiempo en sentido B:" />
                   <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding ReverseSeconds}" Minimum="1" Maximum="3600" />
                   <TextBlock Classes="label muted" Grid.Row="2" Grid.Column="2" Text="segundos" />
                   <TextBlock Classes="label" Grid.Row="3" Text="Pausa antes de invertir:" />

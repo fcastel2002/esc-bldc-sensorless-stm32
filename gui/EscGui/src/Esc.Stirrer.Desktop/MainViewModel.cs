@@ -8,21 +8,31 @@ public enum StirMode { Basic, Staircase, Alternating }
 
 public sealed record LevelItem(int Number, string Name, int Rpm);
 
-public sealed class StepItem(int rpm, int seconds) : ObservableObject
+public sealed class StepItem(int rpm, int seconds, Rotation rotation = Rotation.Forward) : ObservableObject
 {
     private decimal? _rpm = rpm;
     private decimal? _minutes = seconds / 60;
     private decimal? _secs = seconds % 60;
+    private Rotation _rotation = rotation;
     private int _number;
     private bool _isCurrent;
 
     public decimal? Rpm { get => _rpm; set => Set(ref _rpm, value); }
     public decimal? Minutes { get => _minutes; set => Set(ref _minutes, value); }
     public decimal? Seconds { get => _secs; set => Set(ref _secs, value); }
+    public Rotation Rotation
+    {
+        get => _rotation;
+        set
+        {
+            if (Set(ref _rotation, value)) Raise(nameof(DirectionText));
+        }
+    }
+    public string DirectionText => _rotation == Rotation.Forward ? "Sentido A" : "Sentido B";
     public int Number { get => _number; set => Set(ref _number, value); }
     public bool IsCurrent { get => _isCurrent; set => Set(ref _isCurrent, value); }
 
-    public StaircaseStep ToStep() => new((int)(Rpm ?? 0), (int)((Minutes ?? 0) * 60 + (Seconds ?? 0)));
+    public StaircaseStep ToStep() => new((int)(Rpm ?? 0), (int)((Minutes ?? 0) * 60 + (Seconds ?? 0)), Rotation);
 }
 
 /// <summary>Everything on screen that follows the machine rather than the user.</summary>
@@ -48,6 +58,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private int _mode;
     private int _level;
+    private Rotation _basicRotation;
     private bool _timerEnabled;
     private decimal? _hours, _minutes, _seconds;
     private decimal? _cycles;
@@ -70,6 +81,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         Levels = s.LevelRpm.Select((rpm, i) => new LevelItem(i + 1, LevelNames[i], rpm)).ToArray();
         _level = s.Level;
+        _basicRotation = s.BasicRotation;
         _timerEnabled = s.TimerEnabled;
         _hours = s.TimerSeconds / 3600;
         _minutes = s.TimerSeconds / 60 % 60;
@@ -119,6 +131,32 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             if (value < 0 || !Set(ref _level, value)) return;
             if (_engine.State.Active) _ = ChangeLevelAsync(Levels[value].Rpm);
+        }
+    }
+
+    public bool BasicForward
+    {
+        get => _basicRotation == Rotation.Forward;
+        set
+        {
+            if (value && Set(ref _basicRotation, Rotation.Forward))
+            {
+                Raise(nameof(BasicReverse));
+                Refresh();
+            }
+        }
+    }
+
+    public bool BasicReverse
+    {
+        get => _basicRotation == Rotation.Reverse;
+        set
+        {
+            if (value && Set(ref _basicRotation, Rotation.Reverse))
+            {
+                Raise(nameof(BasicForward));
+                Refresh();
+            }
         }
     }
 
@@ -175,8 +213,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public StirProgram BuildProgram() => (StirMode)Mode switch
     {
-        StirMode.Staircase => StirProgram.Staircase(
-            Steps.Select(s => s.ToStep()).Select(s => (s.Rpm, TimeSpan.FromSeconds(s.Seconds))),
+        StirMode.Staircase => StirProgram.Profile(
+            Steps.Select(s => s.ToStep()).Select(s => new StirSegment(s.Rpm, TimeSpan.FromSeconds(s.Seconds), s.Rotation)),
             (int)(Cycles ?? 1), LiquidMaxRpm),
         StirMode.Alternating => StirProgram.Alternating(
             (int)(AlternatingRpm ?? 0),
@@ -184,7 +222,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             TimeSpan.FromSeconds((double)(ReverseSeconds ?? 0)),
             TimeSpan.FromSeconds((double)(PauseSeconds ?? 0)),
             Timer, LiquidMaxRpm),
-        _ => StirProgram.Basic(Levels[Level].Rpm, Timer, LiquidMaxRpm),
+        _ => StirProgram.Basic(Levels[Level].Rpm, Timer, LiquidMaxRpm, _basicRotation),
     };
 
     public async Task StartAsync()
@@ -272,6 +310,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         StepsChanged();
     }
 
+    public void ToggleStepDirection(StepItem step)
+    {
+        step.Rotation = step.Rotation == Rotation.Forward ? Rotation.Reverse : Rotation.Forward;
+        StepsChanged();
+        Refresh();
+    }
+
     private void SetSteps(IEnumerable<StaircaseStep> steps)
     {
         Steps.Clear();
@@ -280,10 +325,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void Append(StaircaseStep values)
     {
-        var step = new StepItem(values.Rpm, values.Seconds);
+        var step = new StepItem(values.Rpm, values.Seconds, values.Rotation);
         step.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is nameof(StepItem.Rpm) or nameof(StepItem.Minutes) or nameof(StepItem.Seconds)) StepsChanged();
+            if (e.PropertyName is nameof(StepItem.Rpm) or nameof(StepItem.Minutes) or nameof(StepItem.Seconds) or nameof(StepItem.Rotation)) StepsChanged();
         };
         Steps.Add(step);
         StepsChanged();
@@ -319,6 +364,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             (_initial with
             {
                 Level = Level,
+                BasicRotation = _basicRotation,
                 TimerEnabled = TimerEnabled,
                 TimerSeconds = (int)((Hours ?? 0) * 3600 + (Minutes ?? 0) * 60 + (Seconds ?? 0)),
                 Steps = Preview,
@@ -345,25 +391,28 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         StirState state = _engine.State;
         DriveStatus drive = _engine.Drive.Status;
         bool idle = !state.Active && !_starting;
-        bool externallyTurning = idle && drive.Connected && drive.Activity != MotorActivity.Stopped;
+        bool braking = idle && drive.Connected && drive.Activity == MotorActivity.Braking;
+        bool externallyTurning = idle && drive.Connected && drive.Activity is not (MotorActivity.Stopped or MotorActivity.Braking);
         bool paused = state.Phase == StirPhase.Paused;
         bool stopping = state.Phase == StirPhase.Stopping;
         bool turning = state.Phase is StirPhase.Starting or StirPhase.Stirring;
 
-        string? blocked = idle && drive.Connected && !externallyTurning ? BuildProgram().Validate(drive) : null;
+        string? blocked = idle && drive.Connected && !externallyTurning && !braking ? BuildProgram().Validate(drive) : null;
         bool fault = _notice is not null || ((idle || stopping) && state.Outcome == StirOutcome.Fault);
 
         string message =
             stopping && !drive.Connected
                 ? $"{state.Message} La detención se enviará al reconectar. Si el motor sigue girando, corte la alimentación."
             : _notice
-            ?? (externallyTurning ? "El equipo está en marcha sin un programa. Pulse Detener."
+            ?? (braking ? "Frenando el agitador…"
+            : externallyTurning ? "El equipo está en marcha sin un programa. Pulse Detener."
             : idle && !drive.Connected ? "Conecte el agitador por USB."
             : blocked ?? state.Message);
 
         for (int i = 0; i < Steps.Count; i++)
             Steps[i].IsCurrent = turning && Mode == (int)StirMode.Staircase && i == state.SegmentIndex;
 
+        Rotation activeRotation = drive.ActualRotation ?? state.Rotation;
         Display = new Display(
             Rpm: drive.Rpm.ToString(),
             Target: idle ? "" : $"Velocidad fijada: {state.TargetRpm} rpm",
@@ -376,24 +425,25 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 StirPhase.ReversePause => "INVIRTIENDO",
                 StirPhase.Paused => "EN PAUSA",
                 StirPhase.Stopping => "DETENIENDO",
+                _ when braking => "FRENANDO",
                 _ when fault => "ERROR",
                 _ when state.Outcome == StirOutcome.Completed => "FINALIZADO",
                 _ => "DETENIDO",
             },
             Message: message,
             IsFault: fault,
-            Direction: turning && Mode == (int)StirMode.Alternating
-                ? state.Rotation == Rotation.Forward ? "Sentido horario" : "Sentido antihorario"
+            Direction: turning && (Mode == (int)StirMode.Alternating || drive.ActualRotation is not null)
+                ? activeRotation == Rotation.Forward ? "Sentido A" : "Sentido B"
                 : "",
             Progress: state.Active || state.Outcome == StirOutcome.Completed ? state.Progress ?? 0 : 0,
             Connection: drive.Description,
             Connected: drive.Connected,
             StartText: paused ? "Continuar" : "Iniciar",
-            CanStart: drive.Connected && ((idle && !externallyTurning && blocked is null) || (paused && !_starting)),
+            CanStart: drive.Connected && ((idle && !externallyTurning && !braking && blocked is null) || (paused && !_starting && drive.Activity == MotorActivity.Stopped)),
             CanPause: turning || state.Phase == StirPhase.ReversePause,
-            CanStop: !idle || externallyTurning,
-            CanEdit: idle,
-            CanPickLevel: idle || ((turning || paused) && Mode == (int)StirMode.Basic));
+            CanStop: !idle || externallyTurning || braking,
+            CanEdit: idle && !braking,
+            CanPickLevel: (idle && !braking) || ((turning || paused) && Mode == (int)StirMode.Basic));
     }
 
     private string PlannedTime()

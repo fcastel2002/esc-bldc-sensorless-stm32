@@ -328,20 +328,33 @@ void update_pwm_startup_foc(void)
   write_sine_pwm(amplitude_permille);
   if (progress_permille < 1000U) return;
 
+  /* Espera hasta el inicio del proximo sector de 60 grados (<= 18 ms a 9.28 Hz,
+   * con tope de 150 ms) para transferir a six-step con el paso alineado a la
+   * fase electrica actual y la fase flotante garantizada en su lado pre-cruce. */
+  uint16_t shifted = (uint16_t)(phase_counter + 30U);
+  if (shifted >= SIN_TABLE_SIZE) shifted -= SIN_TABLE_SIZE;
+  if ((shifted % 60U) >= SINE_PHASE_STEP && elapsed_ms < duration_ms + 150U) return;
+
+  uint8_t sector = (uint8_t)(shifted / 60U);
+  if (sector >= NUM_POS) sector = 0U;
+  static const int8_t handoff_step_fwd[NUM_POS] = {
+      POS_WV, POS_UV, POS_UW, POS_VW, POS_VU, POS_WU,
+  };
+  static const int8_t handoff_step_rev[NUM_POS] = {
+      POS_VW, POS_UW, POS_UV, POS_WV, POS_WU, POS_VU,
+  };
+  int8_t initial_step = (direction == 0U) ? handoff_step_fwd[sector] : handoff_step_rev[sector];
+
   HAL_TIM_Base_Stop_IT(&htim4);
   uint32_t primask = __get_PRIMASK();
   __disable_irq();
-  bldc_set_pwm((uint16_t)(((uint32_t)max_pwm * get_startup_handoff_duty()) / 1000U));
-  bldc_disable_power_stage();
-  PWM_STOP();
+  uint16_t handoff_pwm = (uint16_t)(((uint32_t)max_pwm * get_startup_handoff_duty()) / 1000U);
   PWM_INIT();
+  bldc_apply_step(initial_step, handoff_pwm);
   __HAL_TIM_CLEAR_FLAG(&htim2,
                        TIM_FLAG_CC1 | TIM_FLAG_CC2 | TIM_FLAG_CC3 |
                            TIM_FLAG_CC1OF | TIM_FLAG_CC2OF | TIM_FLAG_CC3OF);
   motor_control_arm_zc_blanking();
-  floating_U = true;
-  floating_V = true;
-  floating_W = true;
   app_state = RUNNING;
   phase_counter = 0U;
   if (primask == 0U) __enable_irq();

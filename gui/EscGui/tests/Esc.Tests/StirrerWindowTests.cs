@@ -110,6 +110,15 @@ public sealed class StirrerWindowTests
     });
 
     [Fact]
+    public Task BrakingStateShowsFrenandoAndFits() => OnUiAsync(Ready with { Activity = MotorActivity.Braking }, (window, vm, _, _) =>
+    {
+        Show(window, vm, StirMode.Alternating, minimumSize: true);
+        Assert.Equal(("FRENANDO", false, true), (vm.Display.Phase, vm.Display.CanStart, vm.Display.CanStop));
+        AssertTextsFit(window);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public Task AboutShowsTheFirmwareVersion() => OnUiAsync(Ready with { FirmwareVersion = "2.01" }, (_, vm, drive, _) =>
     {
         Assert.Contains("Versión de firmware: 2.01", vm.AboutText);

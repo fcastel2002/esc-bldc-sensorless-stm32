@@ -43,7 +43,9 @@ public sealed class StaircasePreview : Control
     private static readonly Pen Frame = new(new SolidColorBrush(Color.Parse("#8A8F96")));
     private static readonly Pen Grid = new(new SolidColorBrush(Color.Parse("#E1E3E6")));
     private static readonly Pen Line = new(new SolidColorBrush(Color.Parse("#34495E")), 1.5);
+    private static readonly Pen ReverseLine = new(new SolidColorBrush(Color.Parse("#9A4D1F")), 1.5);
     private static readonly IBrush Fill = new SolidColorBrush(Color.Parse("#C9D4DF"));
+    private static readonly IBrush ReverseFill = new SolidColorBrush(Color.Parse("#EBD2BA"));
     private static readonly IBrush Ink = new SolidColorBrush(Color.Parse("#5A5F66"));
 
     static StaircasePreview() => AffectsRender<StaircasePreview>(StepsProperty);
@@ -75,9 +77,12 @@ public sealed class StaircasePreview : Control
         {
             double width = step.Seconds / total * plot.Width;
             double y = Y(step.Rpm);
-            context.FillRectangle(Fill, new Rect(x, y, width, plot.Bottom - y));
-            if (previousY is { } from) context.DrawLine(Line, new Point(x, from), new Point(x, y));
-            context.DrawLine(Line, new Point(x, y), new Point(x + width, y));
+            bool rev = step.Rotation == Rotation.Reverse;
+            IBrush fill = rev ? ReverseFill : Fill;
+            Pen pen = rev ? ReverseLine : Line;
+            context.FillRectangle(fill, new Rect(x, y, width, plot.Bottom - y));
+            if (previousY is { } from) context.DrawLine(pen, new Point(x, from), new Point(x, y));
+            context.DrawLine(pen, new Point(x, y), new Point(x + width, y));
             x += width;
             previousY = y;
         }

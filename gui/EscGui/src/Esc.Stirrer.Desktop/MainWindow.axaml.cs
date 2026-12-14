@@ -47,6 +47,7 @@ public sealed partial class MainWindow : Window
         await MessageDialog.ShowAsync(this, "Acerca de", Vm.AboutText);
 
     private void OnStepAdd(object? sender, RoutedEventArgs e) => Vm.AddStep();
+    private void OnStepToggleDirection(object? sender, RoutedEventArgs e) => Vm.ToggleStepDirection(StepOf(sender));
     private void OnStepUp(object? sender, RoutedEventArgs e) => Vm.MoveStep(StepOf(sender), -1);
     private void OnStepDown(object? sender, RoutedEventArgs e) => Vm.MoveStep(StepOf(sender), 1);
     private void OnStepRemove(object? sender, RoutedEventArgs e) => Vm.RemoveStep(StepOf(sender));

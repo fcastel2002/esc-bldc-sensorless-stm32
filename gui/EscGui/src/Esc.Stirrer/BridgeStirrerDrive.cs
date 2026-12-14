@@ -25,14 +25,17 @@ public sealed class BridgeStirrerDrive(EscBridgeService bridge, TimeProvider? ti
             EscStatus? status = snapshot.Status;
             bool connected = snapshot.TransportOpen && status is not null && _linkAlive;
             MotorActivity activity = status is null ? MotorActivity.Stopped : ActivityOf(status);
+            bool supportsReverse = connected && status!.Direction is not null;
+            Rotation? actualRotation = connected && status!.Direction is { } dir
+                ? (dir.Commanded == MotorDirection.Reverse ? Rotation.Reverse : Rotation.Forward)
+                : null;
             return new DriveStatus(
                 connected,
                 activity,
                 connected && activity is MotorActivity.Starting or MotorActivity.Running ? status!.ActualSpeedRpm : 0,
                 snapshot.ActiveSpeedLimits?.MinRpm ?? 200,
                 snapshot.ActiveSpeedLimits?.MaxRpm ?? 5400,
-                // The firmware has no direction command yet. Enable here and send it in StartAsync once it does.
-                SupportsReverse: false,
+                SupportsReverse: supportsReverse,
                 connected ? "Agitador conectado (USB)"
                     : snapshot.State == DeviceConnectionState.Error ? $"Error de conexión: {snapshot.LastError}"
                     : snapshot.Devices.Count > 0 ? "Conectando…"
@@ -40,6 +43,7 @@ public sealed class BridgeStirrerDrive(EscBridgeService bridge, TimeProvider? ti
             {
                 FirmwareVersion = connected ? TextOrNull(snapshot.CurrentDevice?.FirmwareVersion) : null,
                 SerialNumber = connected ? TextOrNull(snapshot.CurrentDevice?.SerialNumber) : null,
+                ActualRotation = actualRotation,
             };
         }
     }
@@ -73,7 +77,15 @@ public sealed class BridgeStirrerDrive(EscBridgeService bridge, TimeProvider? ti
 
     public async Task<string?> StartAsync(int rpm, Rotation rotation, CancellationToken cancellationToken = default)
     {
-        if (rotation == Rotation.Reverse) return "Este equipo todavía no admite invertir el sentido de giro.";
+        if (rotation == Rotation.Reverse && !Status.SupportsReverse)
+            return "Este equipo todavía no admite invertir el sentido de giro.";
+
+        // Wait briefly if the ESC is still finishing its active braking cycle.
+        for (int i = 0; i < 50 && bridge.Snapshot.Status?.AppState == 13; i++)
+        {
+            await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+            await bridge.RefreshStatusAsync(cancellationToken).ConfigureAwait(false);
+        }
 
         if (bridge.Snapshot.ActiveControllerConfig is { SpeedRampRpmPerSecond: 0 })
         {
@@ -87,6 +99,13 @@ public sealed class BridgeStirrerDrive(EscBridgeService bridge, TimeProvider? ti
                 if (bridge.Snapshot.Status?.AppState == 0) break;
                 await Task.Delay(50, cancellationToken).ConfigureAwait(false);
             }
+        }
+
+        if (bridge.Snapshot.Status?.Direction is not null)
+        {
+            MotorDirection desired = rotation == Rotation.Reverse ? MotorDirection.Reverse : MotorDirection.Forward;
+            CommandResult dir = await bridge.SetDirectionAsync(desired, cancellationToken).ConfigureAwait(false);
+            if (!dir.Success) return ErrorOf(dir);
         }
 
         CommandResult speed = await bridge.SetSpeedRpmAsync(rpm, cancellationToken).ConfigureAwait(false);
@@ -117,6 +136,7 @@ public sealed class BridgeStirrerDrive(EscBridgeService bridge, TimeProvider? ti
             "IDLE" => MotorActivity.Stopped,
             "STARTUP" or "FOC_STARTUP" or "RUNNING" or "READY" => MotorActivity.Starting,
             "CLOSEDLOOP" => MotorActivity.Running,
+            "BRAKING" => MotorActivity.Braking,
             _ => MotorActivity.Busy,
         };
 }

@@ -17,11 +17,23 @@ public sealed record StirProgram(
     /// <summary>STOP only cuts the bridge and the firmware reports 0 rpm at once, so the coast-down is timed.</summary>
     public static readonly TimeSpan MinCoastDown = TimeSpan.FromSeconds(2);
 
-    public static StirProgram Basic(int rpm, TimeSpan? timer, int? maxRpm = null) =>
-        new("Básico", [new StirSegment(rpm, null)], TimeLimit: timer, MaxRpm: maxRpm);
+    public static StirProgram Basic(int rpm, TimeSpan? timer, int? maxRpm = null, Rotation rotation = Rotation.Forward) =>
+        new("Básico", [new StirSegment(rpm, null, rotation)], TimeLimit: timer,
+            ReversePause: rotation == Rotation.Reverse ? MinCoastDown : default, MaxRpm: maxRpm);
 
     public static StirProgram Staircase(IEnumerable<(int Rpm, TimeSpan Duration)> steps, int cycles, int? maxRpm = null) =>
-        new("Perfil", steps.Select(s => new StirSegment(s.Rpm, s.Duration)).ToArray(), cycles, MaxRpm: maxRpm);
+        Profile(steps.Select(s => new StirSegment(s.Rpm, s.Duration)), cycles, maxRpm);
+
+    public static StirProgram Profile(
+        IEnumerable<StirSegment> steps,
+        int cycles,
+        int? maxRpm = null,
+        TimeSpan? reversePause = null)
+    {
+        StirSegment[] segments = steps.ToArray();
+        bool usesReverse = segments.Any(s => s.Rotation == Rotation.Reverse);
+        return new("Perfil", segments, cycles, ReversePause: usesReverse ? (reversePause ?? MinCoastDown) : default, MaxRpm: maxRpm);
+    }
 
     public static StirProgram Alternating(
         int rpm, TimeSpan forward, TimeSpan reverse, TimeSpan pause, TimeSpan? timer, int? maxRpm = null) =>

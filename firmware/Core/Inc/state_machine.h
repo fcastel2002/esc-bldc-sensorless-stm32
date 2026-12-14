@@ -30,7 +30,8 @@ typedef enum {
   FINISH,
   SINE_DRIVE,
   STEP_TEST,
-  FREEWHEEL
+  FREEWHEEL,
+  BRAKING
 
 } App_States_t;
 

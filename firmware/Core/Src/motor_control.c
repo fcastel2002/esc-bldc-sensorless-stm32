@@ -7,6 +7,7 @@
 
 #include "motor_control.h"
 #include "rpm_pi_controller.h"
+#include "startup.h"
 #include "step_response.h"
 #include "zc_sampler.h"
 #include <stdlib.h>
@@ -30,6 +31,18 @@
 // STALL HANDLING
 #define TIMEOUT_MOTOR_STALL_MS 200
 #define STALL_CHECK_TIME_MS 25
+
+// ACTIVE BRAKING (L298N 2-STAGE: 3-PHASE LOW-SIDE SHORT + BOUNDED LOW-DUTY DC HOLD + VERIFY)
+#define BRAKE_SHORT_MS 450U
+#define BRAKE_HOLD_MS 350U
+#define BRAKE_RETRY_SHORT_MS 300U
+#define BRAKE_RETRY_HOLD_MS 250U
+#define BRAKE_HOLD_DUTY_PERMILLE 180U
+#define BRAKE_VERIFY_SETTLE_MS 20U
+#define BRAKE_VERIFY_TOTAL_MS 120U
+#define BRAKE_VERIFY_MOTION_EDGES 3U
+#define BRAKE_MAX_RETRIES 2U
+#define SENSED_DIR_CONFIRM_STEPS 3U
 
 // CONFIGURACION DE MOTOR
 volatile uint8_t  motor_control_config_done = 0;
@@ -62,6 +75,21 @@ static volatile uint16_t speed_ramp_override_rpm_s = 0U;
 // VARIABLES PARA MANEJO DE VELOCIDAD
 volatile int32_t diff_speed = 0;
 volatile uint8_t direction  = 0;
+
+// SENTIDO MEDIDO (SECUENCIA TRIFASICA BEMF) Y ESTADO DE FRENADO ACTIVO
+static volatile uint8_t  brake_target_direction = 0U;
+static volatile bool     brake_reverse_pending  = false;
+static volatile uint8_t  brake_stage            = BRAKE_STAGE_NONE;
+static volatile uint32_t brake_stage_start_ms   = 0U;
+static volatile uint8_t  brake_retry_count      = 0U;
+static volatile uint8_t  brake_verify_last_pins = 0U;
+static volatile uint8_t  brake_verify_edges     = 0U;
+
+static volatile uint8_t  sensed_direction       = MOTOR_SENSED_DIR_UNKNOWN;
+static volatile uint8_t  last_zc_seq_idx        = 0U;
+static volatile uint8_t  has_last_zc_seq        = 0U;
+static volatile uint8_t  zc_fwd_streak          = 0U;
+static volatile uint8_t  zc_rev_streak          = 0U;
 //====================================================
 
 volatile uint8_t consistent_zero_crossing = 0; // flag
@@ -79,6 +107,64 @@ static void irq_unlock(uint32_t primask)
   if (primask == 0U) {
     __enable_irq();
   }
+}
+
+static void reset_sensed_direction(void)
+{
+  sensed_direction = MOTOR_SENSED_DIR_UNKNOWN;
+  last_zc_seq_idx = 0U;
+  has_last_zc_seq = 0U;
+  zc_fwd_streak = 0U;
+  zc_rev_streak = 0U;
+}
+
+/* Misma convencion que zc_diag.c:
+ * Forward (dir=0): U↑(0)->W↓(1)->V↑(2)->U↓(3)->W↑(4)->V↓(5) (delta = +1 mod 6)
+ * Reverse (dir=1): orden inverso                             (delta = +5 mod 6) */
+static uint8_t zc_phase_edge_index(uint8_t phase, bool rising)
+{
+  if (phase == PHASE_U) return rising ? 0U : 3U;
+  if (phase == PHASE_W) return rising ? 4U : 1U;
+  return rising ? 2U : 5U; /* PHASE_V */
+}
+
+static void track_zc_direction(uint8_t phase, bool rising)
+{
+  uint8_t idx = zc_phase_edge_index(phase, rising);
+  if (has_last_zc_seq != 0U) {
+    uint8_t delta = (uint8_t)((idx + 6U - last_zc_seq_idx) % 6U);
+    if (delta == 1U) {
+      zc_rev_streak = 0U;
+      if (zc_fwd_streak < SENSED_DIR_CONFIRM_STEPS) zc_fwd_streak++;
+      if (zc_fwd_streak >= SENSED_DIR_CONFIRM_STEPS) {
+        sensed_direction = MOTOR_SENSED_DIR_FORWARD;
+      }
+    } else if (delta == 5U) {
+      zc_fwd_streak = 0U;
+      if (zc_rev_streak < SENSED_DIR_CONFIRM_STEPS) zc_rev_streak++;
+      if (zc_rev_streak >= SENSED_DIR_CONFIRM_STEPS) {
+        sensed_direction = MOTOR_SENSED_DIR_REVERSE;
+      }
+    } else if (delta != 0U) {
+      zc_fwd_streak = 0U;
+      zc_rev_streak = 0U;
+    }
+  }
+  last_zc_seq_idx = idx;
+  has_last_zc_seq = 1U;
+}
+
+static inline uint8_t read_zc_pins_raw(void)
+{
+  uint32_t a = GPIOA->IDR;
+  uint32_t b = GPIOB->IDR;
+  return (uint8_t)((a & 0x3U) | ((b >> 8) & 0x4U));
+}
+
+static inline bool read_phase_rising_polarity(uint8_t phase)
+{
+  uint32_t ccp = TIM_CCER_CC1P << zc_phase_to_tim_channel(phase);
+  return (TIM2->CCER & ccp) == 0U;
 }
 
 static void control_timer_stop(void)
@@ -173,6 +259,7 @@ void motor_control_reset_runtime(void)
   speed_reference_q16 = 0;
   rpm_pi_reset(&rpm_controller);
   speed_sensor_reset();
+  reset_sensed_direction();
   irq_unlock(primask);
 }
 
@@ -250,8 +337,10 @@ void zero_crossing_handler(uint8_t phase, uint16_t capture_timestamp)
   case 1: { // Fase W
     /* Flanco de este cruce, leido antes de que commutate() cambie la polaridad:
      * CCxP = 0 en TIM2 significa que se esperaba un flanco ascendente. */
-    uint32_t w_ccp = TIM_CCER_CC1P << zc_phase_to_tim_channel(PHASE_W);
-    bool w_rising = (TIM2->CCER & w_ccp) == 0U;
+    bool w_rising = read_phase_rising_polarity(PHASE_W);
+    if (state_allows_commutation()) {
+      track_zc_direction(PHASE_W, w_rising);
+    }
 
     commutate(true);
 
@@ -263,7 +352,10 @@ void zero_crossing_handler(uint8_t phase, uint16_t capture_timestamp)
     break;
   }
 
-  case 2: // Fase U
+  case 2: { // Fase U
+    if (state_allows_commutation()) {
+      track_zc_direction(PHASE_U, read_phase_rising_polarity(PHASE_U));
+    }
     commutate(false);
 
     // Procesar medición de velocidad para fase U
@@ -271,8 +363,12 @@ void zero_crossing_handler(uint8_t phase, uint16_t capture_timestamp)
       speed_sensor_process_phase_measurement(2, capture_timestamp); // Fase U = índice 2
     }
     break;
+  }
 
-  case 3: // Fase V
+  case 3: { // Fase V
+    if (state_allows_commutation()) {
+      track_zc_direction(PHASE_V, read_phase_rising_polarity(PHASE_V));
+    }
     commutate(false);
 
     // Procesar medición de velocidad para fase V
@@ -280,6 +376,7 @@ void zero_crossing_handler(uint8_t phase, uint16_t capture_timestamp)
       speed_sensor_process_phase_measurement(1, capture_timestamp); // Fase V = índice 1
     }
     break;
+  }
   }
 }
 
@@ -323,6 +420,7 @@ void check_motor_status()
         running_counter = 0;
         if (stall_counter >= 3) {
           motor_stalled = true;
+          reset_sensed_direction();
         }
 
       } else {
@@ -359,24 +457,219 @@ __attribute__((optimize("Oz"))) void pi_control()
 }
 
 
+void motor_control_start_brake(bool reverse_after, uint8_t next_direction)
+{
+  uint32_t primask = irq_lock();
+  control_timer_stop();
+  app_state = BRAKING;
+  motor_stalled = false;
+  consistent_zero_crossing = 0U;
+  last_zc_timestamp = 0U;
+  zc_blanking_armed = 0U;
+  speed_reference_q16 = 0;
+  rpm_pi_reset(&rpm_controller);
+  speed_sensor_reset();
+  reset_sensed_direction();
+
+  brake_reverse_pending = reverse_after;
+  brake_target_direction = next_direction ? 1U : 0U;
+  brake_retry_count = 0U;
+  brake_stage = BRAKE_STAGE_SHORT;
+  brake_stage_start_ms = HAL_GetTick();
+  brake_verify_edges = 0U;
+
+  PWM_INIT();
+  bldc_apply_short_brake();
+  irq_unlock(primask);
+}
+
+void motor_control_cancel_reverse(void)
+{
+  uint32_t primask = irq_lock();
+  brake_reverse_pending = false;
+  brake_target_direction = direction;
+  irq_unlock(primask);
+}
+
+void motor_control_brake_process(void)
+{
+  if (app_state != BRAKING) return;
+
+  uint32_t now = HAL_GetTick();
+  uint32_t elapsed = (uint32_t)(now - brake_stage_start_ms);
+
+  switch (brake_stage) {
+  case BRAKE_STAGE_SHORT: {
+    uint32_t duration = (brake_retry_count == 0U) ? BRAKE_SHORT_MS : BRAKE_RETRY_SHORT_MS;
+    if (elapsed < duration) return;
+
+    uint32_t arr = TIM1->ARR;
+    uint16_t hold_pwm = (uint16_t)((arr * BRAKE_HOLD_DUTY_PERMILLE) / 1000U);
+    if (hold_pwm > arr) hold_pwm = (uint16_t)arr;
+    bldc_apply_hold_brake(hold_pwm);
+    brake_stage = BRAKE_STAGE_HOLD;
+    brake_stage_start_ms = now;
+    return;
+  }
+
+  case BRAKE_STAGE_HOLD: {
+    uint32_t duration = (brake_retry_count == 0U) ? BRAKE_HOLD_MS : BRAKE_RETRY_HOLD_MS;
+    if (elapsed < duration) return;
+
+    bldc_set_pwm(0U);
+    bldc_disable_power_stage();
+    brake_stage = BRAKE_STAGE_VERIFY;
+    brake_stage_start_ms = now;
+    brake_verify_edges = 0U;
+    brake_verify_last_pins = read_zc_pins_raw();
+    reset_sensed_direction();
+    return;
+  }
+
+  case BRAKE_STAGE_VERIFY: {
+    uint8_t pins = read_zc_pins_raw();
+    if (elapsed < BRAKE_VERIFY_SETTLE_MS) {
+      brake_verify_last_pins = pins;
+      return;
+    }
+
+    uint8_t changed = (uint8_t)(pins ^ brake_verify_last_pins);
+    if (changed != 0U) {
+      uint8_t ch_u, ch_v, ch_w;
+      get_zc_channel_map(&ch_u, &ch_v, &ch_w);
+      for (uint8_t hw = 0U; hw < 3U; hw++) {
+        if ((changed & (1U << hw)) == 0U) continue;
+        uint8_t phase = (hw == ch_u) ? PHASE_U : (hw == ch_v) ? PHASE_V : PHASE_W;
+        bool rising = (pins & (1U << hw)) != 0U;
+        track_zc_direction(phase, rising);
+        if (brake_verify_edges < UINT8_MAX) brake_verify_edges++;
+      }
+      brake_verify_last_pins = pins;
+    }
+
+    if (brake_verify_edges >= BRAKE_VERIFY_MOTION_EDGES && brake_retry_count < BRAKE_MAX_RETRIES) {
+      brake_retry_count++;
+      brake_stage = BRAKE_STAGE_SHORT;
+      brake_stage_start_ms = now;
+      brake_verify_edges = 0U;
+      reset_sensed_direction();
+      PWM_INIT();
+      bldc_apply_short_brake();
+      return;
+    }
+
+    if (elapsed < BRAKE_VERIFY_TOTAL_MS) return;
+
+    uint32_t primask = irq_lock();
+    uint8_t next_dir = brake_target_direction;
+    bool do_reverse = brake_reverse_pending;
+    brake_reverse_pending = false;
+    brake_stage = BRAKE_STAGE_NONE;
+    direction = next_dir;
+    reset_sensed_direction();
+    irq_unlock(primask);
+
+    if (do_reverse) {
+      zc_run_diag_reset();
+      foc_startup();
+    } else {
+      app_state = IDLE;
+    }
+    return;
+  }
+
+  default:
+    bldc_disable_power_stage();
+    brake_stage = BRAKE_STAGE_NONE;
+    brake_reverse_pending = false;
+    app_state = IDLE;
+    return;
+  }
+}
+
+bool motor_control_request_direction(uint8_t new_direction)
+{
+  if (new_direction > 1U) return false;
+
+  if (app_state == IDLE) {
+    uint32_t primask = irq_lock();
+    direction = new_direction;
+    brake_target_direction = new_direction;
+    brake_reverse_pending = false;
+    irq_unlock(primask);
+    return true;
+  }
+
+  if (app_state == BRAKING) {
+    uint32_t primask = irq_lock();
+    brake_target_direction = new_direction;
+    irq_unlock(primask);
+    return true;
+  }
+
+  if (app_state == FOC_STARTUP || app_state == RUNNING ||
+      app_state == READY || app_state == CLOSEDLOOP) {
+    if (new_direction == direction) {
+      uint32_t primask = irq_lock();
+      brake_target_direction = new_direction;
+      irq_unlock(primask);
+      return true;
+    }
+    motor_control_start_brake(true, new_direction);
+    return true;
+  }
+
+  return false;
+}
+
+uint8_t motor_control_get_direction_flags(void)
+{
+  uint32_t primask = irq_lock();
+  uint8_t flags = (uint8_t)((direction ? 1U : 0U)
+                | ((brake_target_direction ? 1U : 0U) << 1)
+                | ((brake_reverse_pending ? 1U : 0U) << 2)
+                | ((sensed_direction & 0x03U) << 3)
+                | ((brake_stage & 0x03U) << 5));
+  irq_unlock(primask);
+  return flags;
+}
+
 void stop_motor(uint8_t mode)
 {
   switch (mode) {
   case 0:
-    // gradual stop
-    bldc_disable_power_stage();
-    bldc_set_pwm(0);
-    motor_control_reset_runtime();
-    app_state = IDLE;
+    // Controlled stop: active 2-stage brake when spinning, immediate idle otherwise.
+    if (app_state == FOC_STARTUP || app_state == RUNNING ||
+        app_state == READY || app_state == CLOSEDLOOP) {
+      motor_control_start_brake(false, direction);
+    } else if (app_state == BRAKING) {
+      motor_control_cancel_reverse();
+    } else {
+      uint32_t primask = irq_lock();
+      brake_stage = BRAKE_STAGE_NONE;
+      brake_reverse_pending = false;
+      brake_target_direction = direction;
+      irq_unlock(primask);
+      bldc_disable_power_stage();
+      bldc_set_pwm(0);
+      motor_control_reset_runtime();
+      app_state = IDLE;
+    }
     break;
-  case 1:
-    // emergency stop
+  case 1: {
+    // Emergency stop: cut power immediately without injecting bus current.
+    uint32_t primask = irq_lock();
+    brake_stage = BRAKE_STAGE_NONE;
+    brake_reverse_pending = false;
+    brake_target_direction = direction;
     app_state = STOPPED;
+    irq_unlock(primask);
     bldc_disable_power_stage();
     bldc_set_pwm(0);
     motor_control_reset_runtime();
     app_state = IDLE;
     break;
+  }
   }
 }
 

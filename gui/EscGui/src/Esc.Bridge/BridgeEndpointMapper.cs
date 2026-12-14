@@ -49,6 +49,8 @@ public static class BridgeEndpointMapper
             await bridge.EmergencyStopAsync(cancellationToken));
         group.MapPost("/set-speed", async (SetSpeedRequest request, EscBridgeService bridge, CancellationToken cancellationToken) =>
             await bridge.SetSpeedRpmAsync(request.Rpm, cancellationToken));
+        group.MapPost("/set-direction", async (SetDirectionRequest request, EscBridgeService bridge, CancellationToken cancellationToken) =>
+            await bridge.SetDirectionAsync(request.Direction, cancellationToken));
         group.MapPost("/sine-drive", async (SineDriveRequest request, EscBridgeService bridge, CancellationToken cancellationToken) =>
             await bridge.SetSineDriveAsync(request.ElectricalFrequencyHz, request.AmplitudePercent, cancellationToken));
         group.MapPost("/step-test", async (StepTestSettings request, EscBridgeService bridge, CancellationToken cancellationToken) =>
@@ -169,6 +171,7 @@ public static class BridgeEndpointMapper
     public sealed record ConnectRequest(string? DevicePath);
     public sealed record ModeRequest(ControlMode Mode);
     public sealed record SetSpeedRequest(int Rpm);
+    public sealed record SetDirectionRequest(MotorDirection Direction);
     public sealed record SineDriveRequest(double ElectricalFrequencyHz, double AmplitudePercent);
     public sealed record ZcAutoDetectRequest(double? DutyPercent);
     public sealed record SetConfigRequest(double Value);

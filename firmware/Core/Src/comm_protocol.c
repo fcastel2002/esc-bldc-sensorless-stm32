@@ -174,8 +174,17 @@ static uint8_t status_from_flash(FlashResultCode status)
 static bool stop_state_allows_command(void)
 {
   return app_state == IDLE || app_state == FOC_STARTUP || app_state == RUNNING ||
-         app_state == CLOSEDLOOP || app_state == SINE_DRIVE || app_state == STEP_TEST ||
-         app_state == FREEWHEEL;
+         app_state == READY || app_state == CLOSEDLOOP || app_state == BRAKING ||
+         app_state == SINE_DRIVE || app_state == STEP_TEST || app_state == FREEWHEEL;
+}
+
+static bool braking_allows_opcode(uint8_t opcode)
+{
+  return opcode == COMM_OPCODE_PING || opcode == COMM_OPCODE_GET_STATUS ||
+         opcode == COMM_OPCODE_STOP || opcode == COMM_OPCODE_ESTOP ||
+         opcode == COMM_OPCODE_SET_SPEED_RPM || opcode == COMM_OPCODE_SET_DIRECTION ||
+         opcode == COMM_OPCODE_GET_CONFIG ||
+         (opcode >= COMM_OPCODE_LOG_START && opcode <= COMM_OPCODE_LOG_RATE);
 }
 
 static bool manual_output_allows_opcode(uint8_t opcode)
@@ -791,6 +800,10 @@ execute_request(const uint8_t request[COMM_FRAME_SIZE],
     return COMM_STATUS_INVALID_STATE;
   }
 
+  if (app_state == BRAKING && !braking_allows_opcode(opcode)) {
+    return COMM_STATUS_INVALID_STATE;
+  }
+
   if (app_state == FOC_STARTUP &&
       (opcode == COMM_OPCODE_SET_CONFIG || opcode == COMM_OPCODE_RESET_CONFIG ||
        opcode == COMM_OPCODE_SAVE_CONFIG)) {
@@ -839,7 +852,8 @@ execute_request(const uint8_t request[COMM_FRAME_SIZE],
       write_u16_le(&payload_out[41 + 2U * i], zc.w_periods[i]);
     }
     payload_out[49] = (uint8_t)((zc.w_rising_mask & 0x0FU) | (ESC_ZC_SAMPLED ? 0x80U : 0U));
-    *payload_out_len = 50;
+    payload_out[50] = motor_control_get_direction_flags();
+    *payload_out_len = 51;
     return COMM_STATUS_OK;
   }
 
@@ -850,15 +864,21 @@ execute_request(const uint8_t request[COMM_FRAME_SIZE],
     foc_startup();
     return COMM_STATUS_OK;
 
-  case COMM_OPCODE_STOP:
+  case COMM_OPCODE_STOP: {
     if (payload_len != 0U) return COMM_STATUS_BAD_LENGTH;
     if (!stop_state_allows_command()) return COMM_STATUS_INVALID_STATE;
+    bool was_manual = sine_drive_is_active() || step_test_is_active() || zc_diag_is_freewheel_active();
     load_sweep_abort(LOAD_SWEEP_ABORT_STOPPED);
     step_response_abort(STEP_RESPONSE_ABORT_STOPPED);
     stop_manual_outputs();
-    stop_motor(0);
-    app_state = IDLE;
+    if (was_manual) {
+      motor_control_reset_runtime();
+      app_state = IDLE;
+    } else {
+      stop_motor(0);
+    }
     return COMM_STATUS_OK;
+  }
 
   case COMM_OPCODE_ESTOP:
     if (payload_len != 0U) return COMM_STATUS_BAD_LENGTH;
@@ -875,6 +895,16 @@ execute_request(const uint8_t request[COMM_FRAME_SIZE],
     if (rpm < get_min_speed()) return COMM_STATUS_UNDERLIMIT;
     if (rpm > get_max_speed()) return COMM_STATUS_OVERLIMIT;
     speed_setpoint_rpm = rpm;
+    return COMM_STATUS_OK;
+  }
+
+  case COMM_OPCODE_SET_DIRECTION: {
+    if (payload_len != 1U) return COMM_STATUS_BAD_LENGTH;
+    uint8_t new_dir = payload[0];
+    if (new_dir > 1U) return COMM_STATUS_UNKNOWN_PARAM;
+    if (!motor_control_request_direction(new_dir)) return COMM_STATUS_INVALID_STATE;
+    payload_out[0] = new_dir;
+    *payload_out_len = 1U;
     return COMM_STATUS_OK;
   }
 

@@ -58,6 +58,7 @@ public enum CommOpcode : byte
     Stop = 0x11,
     EmergencyStop = 0x12,
     SetSpeedRpm = 0x13,
+    SetDirection = 0x15,
     GetConfig = 0x20,
     SetConfig = 0x21,
     ResetConfig = 0x22,

@@ -11,6 +11,7 @@ public sealed class SimulatedStirrerDrive(TimeProvider? timeProvider = null) : I
     private long _last;
     private long _startedAt;
     private bool _on;
+    private Rotation _rotation = Rotation.Forward;
     private double _target;
     private double _rpm;
 
@@ -35,7 +36,10 @@ public sealed class SimulatedStirrerDrive(TimeProvider? timeProvider = null) : I
                     LinkUp,
                     !_on ? MotorActivity.Stopped : spinning ? MotorActivity.Running : MotorActivity.Starting,
                     (int)Math.Round(_rpm),
-                    200, 5400, SupportsReverse, "Modo demostración");
+                    200, 5400, SupportsReverse, "Modo demostración")
+                {
+                    ActualRotation = _on ? _rotation : null,
+                };
             }
         }
     }
@@ -46,6 +50,7 @@ public sealed class SimulatedStirrerDrive(TimeProvider? timeProvider = null) : I
         Send($"start {rpm} {rotation}", () =>
         {
             _on = true;
+            _rotation = rotation;
             _target = rpm;
             _startedAt = _last = _time.GetTimestamp();
         });

@@ -261,6 +261,33 @@ public sealed class EscBridgeService
         return SendControlCommandAsync(CommOpcode.Run, cancellationToken);
     }
 
+    public async Task<CommandResult> SetDirectionAsync(
+        MotorDirection direction,
+        CancellationToken cancellationToken = default)
+    {
+        if (!AllowsGuiControl())
+        {
+            return CommandResult.Failed("Control bloqueado por el modo actual.");
+        }
+
+        byte[] payload;
+        try
+        {
+            payload = EscProtocol.DirectionPayload(direction);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return CommandResult.Failed($"Sentido de giro invalido: {direction}.");
+        }
+
+        CommandResult result = await SendCommandAsync(
+            CommOpcode.SetDirection, 0, payload, cancellationToken).ConfigureAwait(false);
+        if (!result.Success) return result;
+
+        string label = direction == MotorDirection.Reverse ? "Sentido B (inverso)" : "Sentido A (directo)";
+        return CommandResult.Ok($"Sentido configurado: {label}.");
+    }
+
     public async Task<CommandResult> StopAsync(CancellationToken cancellationToken = default)
     {
         if (!AllowsGuiControl())
@@ -1670,7 +1697,7 @@ public sealed class EscBridgeService
         lock (_stateGate)
         {
             ClearManualOutputs();
-            if (_status is not null)
+            if ((emergency || !refreshStatus) && _status is not null)
             {
                 _status = _status with
                 {

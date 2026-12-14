@@ -111,6 +111,26 @@ public static class EscProtocol
         return payload;
     }
 
+    public static byte[] DirectionPayload(MotorDirection direction)
+    {
+        if (!Enum.IsDefined(direction))
+        {
+            throw new ArgumentOutOfRangeException(nameof(direction), direction, "Unknown motor direction.");
+        }
+        return [(byte)direction];
+    }
+
+    public static MotorDirection DecodeDirection(EscFrame frame)
+    {
+        EnsureOkResponse(frame, CommOpcode.SetDirection);
+        if (frame.Payload.Length != 1 || frame.Payload[0] > 1)
+        {
+            throw new EscProtocolException(
+                $"SET_DIRECTION response payload must be 1 byte (0 or 1), received {frame.Payload.Length} bytes.");
+        }
+        return (MotorDirection)frame.Payload[0];
+    }
+
     public static byte[] Int16CentiPayload(double value)
     {
         var payload = new byte[2];
@@ -373,7 +393,19 @@ public static class EscProtocol
             frame.Payload.Length >= 30 ? BinaryPrimitives.ReadUInt16LittleEndian(frame.Payload.AsSpan(26, 2)) : null,
             frame.Payload.Length >= 30 ? BinaryPrimitives.ReadUInt16LittleEndian(frame.Payload.AsSpan(28, 2)) : null,
             frame.Payload.Length >= 31 && frame.Payload[30] != 0,
-            frame.Payload.Length >= 50 ? DecodeZcDiagnostics(frame.Payload.AsSpan(31, 19)) : null);
+            frame.Payload.Length >= 50 ? DecodeZcDiagnostics(frame.Payload.AsSpan(31, 19)) : null,
+            frame.Payload.Length >= 51 ? DecodeDirectionStatus(frame.Payload[50]) : null);
+    }
+
+    private static DirectionStatus DecodeDirectionStatus(byte flags)
+    {
+        var commanded = (flags & 0x01) != 0 ? MotorDirection.Reverse : MotorDirection.Forward;
+        var target = (flags & 0x02) != 0 ? MotorDirection.Reverse : MotorDirection.Forward;
+        bool reversePending = (flags & 0x04) != 0;
+        byte rawSensed = (byte)((flags >> 3) & 0x03);
+        var sensed = rawSensed <= 2 ? (SensedDirection)rawSensed : SensedDirection.Unknown;
+        var brakeStage = (BrakeStage)((flags >> 5) & 0x03);
+        return new DirectionStatus(commanded, target, reversePending, sensed, brakeStage);
     }
 
     private static ZcRunDiagnostics DecodeZcDiagnostics(ReadOnlySpan<byte> p)
@@ -668,6 +700,7 @@ public static class EscProtocol
             10 => "SINE_DRIVE",
             11 => "STEP_TEST",
             12 => "FREEWHEEL",
+            13 => "BRAKING",
             _ => $"STATE_{value}"
         };
     }

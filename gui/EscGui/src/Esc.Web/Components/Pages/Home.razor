@@ -100,6 +100,17 @@
                         <button class="run" @onclick="RunAsync" disabled="@(_isBusy || !CanSendControl)">RUN</button>
                         <button class="stop" @onclick="StopAsync" disabled="@(_isBusy || !CanSendControl)">STOP</button>
                     </div>
+                    @if (Snapshot.Status?.Direction is { } dir)
+                    {
+                        <div class="action-grid" style="margin-top:8px" role="group" aria-label="Sentido de giro">
+                            <button class="@(dir.Target == MotorDirection.Forward ? "primary" : "ghost")"
+                                    @onclick="() => SetDirectionAsync(MotorDirection.Forward)"
+                                    disabled="@(_isBusy || !CanSendControl)">Sentido A</button>
+                            <button class="@(dir.Target == MotorDirection.Reverse ? "primary" : "ghost")"
+                                    @onclick="() => SetDirectionAsync(MotorDirection.Reverse)"
+                                    disabled="@(_isBusy || !CanSendControl)">Sentido B</button>
+                        </div>
+                    }
                     @foreach (var control in _controls.Where(IsSpeedSetpoint))
                     {
                         @ControlRow(control)
@@ -132,6 +143,15 @@
                         <div class="kpi"><span>Transporte</span><strong>@(Snapshot.Status?.Transport ?? "-")</strong></div>
                         <div class="kpi"><span>Rotor bloqueado</span><strong class="@FlagClass(Snapshot.Status?.MotorStalled, true)">@BoolText(Snapshot.Status?.MotorStalled)</strong></div>
                         <div class="kpi"><span>Cruces ZC consistentes</span><strong class="@FlagClass(Snapshot.Status?.ConsistentZeroCrossing, false)">@BoolText(Snapshot.Status?.ConsistentZeroCrossing)</strong></div>
+                        @if (Snapshot.Status?.Direction is { } dirStatus)
+                        {
+                            <div class="kpi"><span>Sentido activo</span><strong>@CommandedDirectionText(dirStatus)</strong></div>
+                            <div class="kpi"><span>Sentido BEMF</span><strong>@SensedDirectionText(dirStatus.Sensed)</strong></div>
+                            @if (dirStatus.BrakeStage != BrakeStage.None)
+                            {
+                                <div class="kpi kpi-wide"><span>Etapa de frenado</span><strong>@BrakeStageText(dirStatus.BrakeStage)</strong></div>
+                            }
+                        }
                     </div>
                     @if (Snapshot.Status?.ZcDiagnostics is { } zc)
                     {
@@ -237,7 +257,7 @@
     private string StateChipClass => Snapshot.Status?.AppStateName switch
     {
         "CLOSEDLOOP" or "RUNNING" or "READY" => "ok",
-        "FOC_STARTUP" or "SINE_DRIVE" or "STEP_TEST" or "CONFIG" => "warn",
+        "FOC_STARTUP" or "SINE_DRIVE" or "STEP_TEST" or "CONFIG" or "BRAKING" => "warn",
         "HARD_ERROR" => "bad",
         _ => null
     } ?? string.Empty;
@@ -391,6 +411,31 @@
 
     private async Task RunAsync() => await BusyExecAsync(() => StoreResultAsync(Bridge.RunAsync()));
     private async Task StopAsync() => await BusyExecAsync(() => StoreResultAsync(Bridge.StopAsync()));
+    private async Task SetDirectionAsync(MotorDirection direction) =>
+        await BusyExecAsync(() => StoreResultAsync(Bridge.SetDirectionAsync(direction)));
+
+    private static string CommandedDirectionText(DirectionStatus dir)
+    {
+        string active = dir.Commanded == MotorDirection.Reverse ? "Sentido B" : "Sentido A";
+        if (!dir.ReversePending) return active;
+        string target = dir.Target == MotorDirection.Reverse ? "Sentido B" : "Sentido A";
+        return $"{active} → {target}";
+    }
+
+    private static string SensedDirectionText(SensedDirection sensed) => sensed switch
+    {
+        SensedDirection.Forward => "Sentido A",
+        SensedDirection.Reverse => "Sentido B",
+        _ => "Detenido / sin señal"
+    };
+
+    private static string BrakeStageText(BrakeStage stage) => stage switch
+    {
+        BrakeStage.ShortCircuit => "Cortocircuito trifásico",
+        BrakeStage.DcHold => "Retención DC",
+        BrakeStage.VerifyStop => "Verificando detención",
+        _ => "-"
+    };
 
     private async Task SetLogRateAsync() => await BusyExecAsync(async () =>
     {

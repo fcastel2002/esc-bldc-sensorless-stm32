@@ -12,6 +12,15 @@ bool              floating_V         = false;
 // Funciones
 static void commutate(int8_t step);
 
+/* En sentido inverso (direction != 0) los seis pasos se recorren al reves,
+ * por lo que la pendiente de la BEMF en la fase flotante se invierte en cada
+ * paso. Tanto la captura por TIM2 como el muestreador zc_sampler.c leen CCxP. */
+static inline uint32_t zc_capture_polarity(bool forward_rising)
+{
+  bool rising = (direction == 0U) ? forward_rising : !forward_rising;
+  return rising ? TIM_INPUTCHANNELPOLARITY_RISING : TIM_INPUTCHANNELPOLARITY_FALLING;
+}
+
 
 
 
@@ -47,7 +56,7 @@ static void commutate(int8_t step)
 
   case POS_UV:
     PWM_STOP();
-    __HAL_TIM_SET_CAPTUREPOLARITY(&htim2, zc_phase_to_tim_channel(PHASE_W), TIM_INPUTCHANNELPOLARITY_FALLING);
+    __HAL_TIM_SET_CAPTUREPOLARITY(&htim2, zc_phase_to_tim_channel(PHASE_W), zc_capture_polarity(false));
     floating_W = true;
     floating_V = false;
     floating_U = false;
@@ -60,7 +69,7 @@ static void commutate(int8_t step)
     break;
   case POS_UW:
     PWM_STOP();
-    __HAL_TIM_SET_CAPTUREPOLARITY(&htim2, zc_phase_to_tim_channel(PHASE_V), TIM_INPUTCHANNELPOLARITY_RISING);
+    __HAL_TIM_SET_CAPTUREPOLARITY(&htim2, zc_phase_to_tim_channel(PHASE_V), zc_capture_polarity(true));
     floating_W = false;
     floating_U = false;
     floating_V = true;
@@ -72,7 +81,7 @@ static void commutate(int8_t step)
     break;
   case POS_VW:
     PWM_STOP();
-    __HAL_TIM_SET_CAPTUREPOLARITY(&htim2, zc_phase_to_tim_channel(PHASE_U), TIM_INPUTCHANNELPOLARITY_FALLING);
+    __HAL_TIM_SET_CAPTUREPOLARITY(&htim2, zc_phase_to_tim_channel(PHASE_U), zc_capture_polarity(false));
 
     floating_W = false;
     floating_V = false;
@@ -87,7 +96,7 @@ static void commutate(int8_t step)
     break;
   case POS_VU:
     PWM_STOP();
-    __HAL_TIM_SET_CAPTUREPOLARITY(&htim2, zc_phase_to_tim_channel(PHASE_W), TIM_INPUTCHANNELPOLARITY_RISING);
+    __HAL_TIM_SET_CAPTUREPOLARITY(&htim2, zc_phase_to_tim_channel(PHASE_W), zc_capture_polarity(true));
 
     floating_W = true;
     floating_V = false;
@@ -100,7 +109,7 @@ static void commutate(int8_t step)
     break;
   case POS_WU:
     PWM_STOP();
-    __HAL_TIM_SET_CAPTUREPOLARITY(&htim2, zc_phase_to_tim_channel(PHASE_V), TIM_INPUTCHANNELPOLARITY_FALLING);
+    __HAL_TIM_SET_CAPTUREPOLARITY(&htim2, zc_phase_to_tim_channel(PHASE_V), zc_capture_polarity(false));
 
     floating_W = false;
     floating_U = false;
@@ -113,7 +122,7 @@ static void commutate(int8_t step)
     break;
   case POS_WV:
     PWM_STOP();
-    __HAL_TIM_SET_CAPTUREPOLARITY(&htim2, zc_phase_to_tim_channel(PHASE_U), TIM_INPUTCHANNELPOLARITY_RISING);
+    __HAL_TIM_SET_CAPTUREPOLARITY(&htim2, zc_phase_to_tim_channel(PHASE_U), zc_capture_polarity(true));
 
     floating_W = false;
     floating_V = false;
@@ -182,6 +191,32 @@ uint16_t bldc_get_pwm(void) {
 
 int8_t bldc_get_commutation_step(void) {
   return commutation_step;
+}
+
+void bldc_apply_short_brake(void)
+{
+  uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  floating_U = false;
+  floating_V = false;
+  floating_W = false;
+  g_pwm_val = 0U;
+  PWM_STOP();
+  GPIOB->ODR |= EN_U | EN_V;
+  GPIOA->ODR |= EN_W;
+  if (primask == 0U) __enable_irq();
+}
+
+void bldc_apply_hold_brake(uint16_t pwm)
+{
+  uint32_t primask = __get_PRIMASK();
+  __disable_irq();
+  floating_U = false;
+  floating_V = false;
+  floating_W = false;
+  g_pwm_val = pwm;
+  commutate(POS_INIT);
+  if (primask == 0U) __enable_irq();
 }
 
 void bldc_disable_power_stage(void)

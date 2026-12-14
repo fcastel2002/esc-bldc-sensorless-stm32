@@ -13,11 +13,41 @@ public sealed record EscStatus(
     ushort? ReferenceRpm = null,
     ushort? DutyE4 = null,
     bool LoadSweepActive = false,
-    ZcRunDiagnostics? ZcDiagnostics = null)
+    ZcRunDiagnostics? ZcDiagnostics = null,
+    DirectionStatus? Direction = null)
 {
     /// <summary>Commanded PWM duty in percent (GET_STATUS bytes 28..29), when reported.</summary>
     public double? DutyPercent => DutyE4 is { } duty ? duty / 100.0 : null;
 }
+
+public enum MotorDirection : byte
+{
+    Forward = 0,
+    Reverse = 1,
+}
+
+public enum SensedDirection : byte
+{
+    Unknown = 0,
+    Forward = 1,
+    Reverse = 2,
+}
+
+public enum BrakeStage : byte
+{
+    None = 0,
+    ShortCircuit = 1,
+    DcHold = 2,
+    VerifyStop = 3,
+}
+
+/// <summary>Direction and active braking state carried by GET_STATUS byte 50.</summary>
+public sealed record DirectionStatus(
+    MotorDirection Commanded,
+    MotorDirection Target,
+    bool ReversePending,
+    SensedDirection Sensed,
+    BrakeStage BrakeStage);
 
 /// <summary>
 /// Zero-crossing diagnostics for the current run (GET_STATUS bytes 31..49). Counters reset on RUN.

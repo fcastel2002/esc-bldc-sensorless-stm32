@@ -93,6 +93,17 @@
                     <strong>@_sineAmplitudePercent.ToString("0", Inv) %</strong>
                 </label>
                 <p class="sine-readback">@SineReadback</p>
+                @if (Snapshot.Status?.Direction is { } sineDir)
+                {
+                    <div class="action-grid" style="margin-top:8px" role="group" aria-label="Sentido de lazo abierto">
+                        <button type="button" class="@(sineDir.Target == MotorDirection.Forward ? "primary" : "ghost")"
+                                @onclick="() => SetDirectionAsync(MotorDirection.Forward)"
+                                disabled="@(_isBusy || !CanSendControl || Snapshot.Status?.AppState != 0)">Sentido A</button>
+                        <button type="button" class="@(sineDir.Target == MotorDirection.Reverse ? "primary" : "ghost")"
+                                @onclick="() => SetDirectionAsync(MotorDirection.Reverse)"
+                                disabled="@(_isBusy || !CanSendControl || Snapshot.Status?.AppState != 0)">Sentido B</button>
+                    </div>
+                }
             </div>
             <footer class="panel-footer sine-actions">
                 @if (_sineInteractionMode == SineInteractionMode.Dynamic && Snapshot.SineDrive.Active)
@@ -478,6 +489,13 @@
         _lastCommandResult = result.Message;
         Snapshot = Bridge.Snapshot;
         _sineDynamicState = SineDynamicState.Idle;
+    });
+
+    private async Task SetDirectionAsync(MotorDirection direction) => await BusyExecAsync(async () =>
+    {
+        CommandResult result = await Bridge.SetDirectionAsync(direction);
+        _lastCommandResult = result.Message;
+        Snapshot = Bridge.Snapshot;
     });
 
     // ---- Lazo abierto sinusoidal ---------------------------------------------

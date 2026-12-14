@@ -657,6 +657,30 @@ public sealed class BridgeTests
         }
     }
 
+    [Fact]
+    public async Task SetDirectionSendsOpcodeRespectsModeAndStopPreservesBrakingState()
+    {
+        var transport = new FakeEscTransport { ReportDirectionExtension = true, StopEntersBraking = true };
+        var bridge = CreateBridge(transport);
+        Assert.True((await bridge.ConnectAsync()).Success);
+
+        await bridge.SetModeAsync(ControlMode.MonitorOnly);
+        Assert.False((await bridge.SetDirectionAsync(MotorDirection.Reverse)).Success);
+        Assert.DoesNotContain(CommOpcode.SetDirection, transport.RequestedOpcodes);
+
+        await bridge.SetModeAsync(ControlMode.GuiControl);
+        CommandResult rev = await bridge.SetDirectionAsync(MotorDirection.Reverse);
+        Assert.True(rev.Success);
+        Assert.Contains(CommOpcode.SetDirection, transport.RequestedOpcodes);
+        Assert.Equal(MotorDirection.Reverse, bridge.Snapshot.Status?.Direction?.Commanded);
+
+        Assert.True((await bridge.RunAsync()).Success);
+        CommandResult stop = await bridge.StopAsync();
+        Assert.True(stop.Success);
+        Assert.Equal("BRAKING", bridge.Snapshot.Status?.AppStateName);
+        Assert.Equal(BrakeStage.ShortCircuit, bridge.Snapshot.Status?.Direction?.BrakeStage);
+    }
+
     private sealed class FakeEscTransport : IEscTransport
     {
         private readonly Queue<EscFrame> _readQueue = new();
@@ -668,6 +692,10 @@ public sealed class BridgeTests
         public List<byte[]> RequestPayloads { get; } = [];
         public List<(CommOpcode Opcode, byte Parameter)> Requests { get; } = [];
         public Dictionary<CommOpcode, CommStatus> ResponseStatuses { get; } = [];
+        public bool ReportDirectionExtension { get; set; }
+        public bool StopEntersBraking { get; set; }
+        private byte _direction;
+        private byte _brakeStage;
         private readonly List<byte[]> _sweepPoints = [];
         private LoadSweepState _sweepState = LoadSweepState.Idle;
         private byte[] _sweepConfig = new byte[12];
@@ -769,10 +797,32 @@ public sealed class BridgeTests
                     _appState = 0;
                 }
             }
-            else if ((request.Opcode is CommOpcode.Stop or CommOpcode.EmergencyStop) &&
-                     responseStatus == CommStatus.Ok)
+            else if (request.Opcode == CommOpcode.SetDirection && responseStatus == CommStatus.Ok && request.Payload.Length == 1)
+            {
+                _direction = request.Payload[0];
+            }
+            else if (request.Opcode == CommOpcode.Run && responseStatus == CommStatus.Ok)
+            {
+                _appState = 6;
+                _brakeStage = 0;
+            }
+            else if (request.Opcode == CommOpcode.Stop && responseStatus == CommStatus.Ok)
+            {
+                if (StopEntersBraking && _appState == 6)
+                {
+                    _appState = 13;
+                    _brakeStage = 1;
+                }
+                else
+                {
+                    _appState = 0;
+                    _brakeStage = 0;
+                }
+            }
+            else if (request.Opcode == CommOpcode.EmergencyStop && responseStatus == CommStatus.Ok)
             {
                 _appState = 0;
+                _brakeStage = 0;
             }
 
             byte[] payload = request.Opcode switch
@@ -780,6 +830,7 @@ public sealed class BridgeTests
                 CommOpcode.Ping => request.Payload,
                 CommOpcode.GetStatus => StatusPayload(),
                 CommOpcode.GetConfig => ConfigPayload((ConfigParam)request.Parameter),
+                CommOpcode.SetDirection => request.Payload,
                 CommOpcode.LoadSweep => LoadSweepPayload((LoadSweepCommand)request.Parameter, request.Payload),
                 CommOpcode.SineDrive => request.Payload,
                 CommOpcode.StepTest => request.Payload,
@@ -901,7 +952,7 @@ public sealed class BridgeTests
 
         private byte[] StatusPayload()
         {
-            byte[] payload = new byte[31];
+            byte[] payload = new byte[ReportDirectionExtension ? 51 : 31];
             payload[0] = _appState;
             payload[1] = 1;
             BitConverter.GetBytes((ushort)1000).CopyTo(payload, 4);
@@ -910,6 +961,10 @@ public sealed class BridgeTests
             BitConverter.GetBytes((ushort)950).CopyTo(payload, 26);
             BitConverter.GetBytes((ushort)3125).CopyTo(payload, 28);
             payload[30] = _sweepState is >= LoadSweepState.MeasuringIdleCurrent and <= LoadSweepState.Measuring ? (byte)1 : (byte)0;
+            if (ReportDirectionExtension)
+            {
+                payload[50] = (byte)((_direction & 1) | ((_direction & 1) << 1) | ((_brakeStage & 3) << 5));
+            }
             return payload;
         }
 

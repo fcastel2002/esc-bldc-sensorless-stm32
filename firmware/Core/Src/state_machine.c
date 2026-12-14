@@ -110,6 +110,9 @@ __attribute__((optimize("Oz"))) App_States_t handleState(void)
   case STEP_TEST:
   case FREEWHEEL:
     break;
+  case BRAKING:
+    motor_control_brake_process();
+    break;
   case RUNNING:
     if (consistent_zero_crossing) {
       app_state = READY;
@@ -117,8 +120,7 @@ __attribute__((optimize("Oz"))) App_States_t handleState(void)
     }
     if (motor_stalled ||
         (uint32_t)(current_time - running_enter_time) >= RUNNING_RESTART_TIMEOUT_MS) {
-      PWM_STOP();
-      bldc_set_pwm(0);
+      bldc_apply_short_brake();
       restart_brake_start_time = current_time;
       restart_pending = 1;
       motor_restart_count++;
@@ -140,8 +142,7 @@ __attribute__((optimize("Oz"))) App_States_t handleState(void)
     current_time = HAL_GetTick();
     if (motor_stalled) {
       HAL_TIM_OC_Stop_IT(&htim4, TIM_CHANNEL_1);
-      PWM_STOP();
-      bldc_set_pwm(0);
+      bldc_apply_short_brake();
       restart_brake_start_time = current_time;
       restart_pending = 1;
       motor_restart_count++;

@@ -33,6 +33,19 @@ extern volatile uint8_t  consistent_zero_crossing;
 
 extern volatile uint8_t  direction;
 
+typedef enum {
+  MOTOR_SENSED_DIR_UNKNOWN = 0U,
+  MOTOR_SENSED_DIR_FORWARD = 1U,
+  MOTOR_SENSED_DIR_REVERSE = 2U,
+} MotorSensedDirection;
+
+typedef enum {
+  BRAKE_STAGE_NONE = 0U,
+  BRAKE_STAGE_SHORT = 1U,
+  BRAKE_STAGE_HOLD = 2U,
+  BRAKE_STAGE_VERIFY = 3U,
+} MotorBrakeStage;
+
 // RUNTIME FUNCTIONS
 extern void updateAllMotorControl(void);
 extern void motor_control_reset_runtime(void);
@@ -45,6 +58,12 @@ extern void     motor_control_arm_zc_blanking(void);
 extern bool     motor_control_zc_blanked(uint16_t now);
 extern void     check_motor_status(void);
 extern void     stop_motor(uint8_t mode);
+void            motor_control_start_brake(bool reverse_after, uint8_t next_direction);
+void            motor_control_cancel_reverse(void);
+void            motor_control_brake_process(void);
+bool            motor_control_request_direction(uint8_t new_direction);
+/** Packed direction & braking status byte for GET_STATUS byte 50. */
+uint8_t         motor_control_get_direction_flags(void);
 /* Start the TIM4 CC1 control-period interrupt without enabling the TIM4_CH1
  * output (PB6 is shared with the INA219 SCL line). Idempotent. */
 void            motor_control_timer_start(void);

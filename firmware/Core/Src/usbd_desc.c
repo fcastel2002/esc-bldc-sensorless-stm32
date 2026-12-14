@@ -6,8 +6,8 @@
 /* TODO: Replace these placeholder VID/PID/string values before product use. */
 #define USBD_VID 0x3232U
 #define USBD_PID 0xEC32U
-/* Firmware version shown to the user (bcdDevice, 0x0201 = 2.01). Bump it on every release. */
-#define FIRMWARE_VERSION_BCD 0x0201U
+/* Firmware version shown to the user (bcdDevice, 0x0202 = 2.02). Bump it on every release. */
+#define FIRMWARE_VERSION_BCD 0x0202U
 #define USBD_LANGID_STRING 0x0409U
 #define USBD_MANUFACTURER_STRING "Francisco Castel / Uncuyo"
 #define USBD_PRODUCT_FS_STRING "ESC BLDC STM32"

@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace Esc.Stirrer;
 
-public sealed record StaircaseStep(int Rpm, int Seconds);
+public sealed record StaircaseStep(int Rpm, int Seconds, Rotation Rotation = Rotation.Forward);
 
 /// <summary>A staircase saved to a file by the user.</summary>
 public sealed record StaircaseFile(int Cycles, IReadOnlyList<StaircaseStep> Steps);
@@ -15,6 +15,7 @@ public sealed record StirrerSettings
     /// </summary>
     public IReadOnlyList<int> LevelRpm { get; init; } = [500, 850, 1200, 1600, 2000];
     public int Level { get; init; } = 2;
+    public Rotation BasicRotation { get; init; } = Rotation.Forward;
     public bool TimerEnabled { get; init; } = true;
     public int TimerSeconds { get; init; } = 600;
     public IReadOnlyList<StaircaseStep> Steps { get; init; } = [new(500, 60), new(1000, 60), new(1500, 60)];

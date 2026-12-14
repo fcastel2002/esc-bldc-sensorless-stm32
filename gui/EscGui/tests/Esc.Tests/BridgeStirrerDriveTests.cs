@@ -76,13 +76,31 @@ public sealed class BridgeStirrerDriveTests
     }
 
     [Fact]
-    public async Task ReverseNeverReachesTheEsc()
+    public async Task ReverseNeverReachesTheEscOnLegacyFirmware()
     {
         await ConnectAsync();
         _esc.Opcodes.Clear();
         Assert.False(_drive.Status.SupportsReverse);
         Assert.NotNull(await _drive.StartAsync(1200, Rotation.Reverse));
         Assert.Empty(_esc.Opcodes);
+    }
+
+    [Fact]
+    public async Task ReverseAndBrakingWorkWhenFirmwareReportsDirection()
+    {
+        _esc.ReportDirection = true;
+        await ConnectAsync();
+        _esc.Opcodes.Clear();
+
+        Assert.True(_drive.Status.SupportsReverse);
+        Assert.Null(await _drive.StartAsync(1200, Rotation.Reverse));
+        Assert.Equal(MotorDirection.Reverse, _esc.Direction);
+        Assert.Equal(Rotation.Reverse, _drive.Status.ActualRotation);
+        Assert.True(_esc.Opcodes.IndexOf(CommOpcode.SetDirection) < _esc.Opcodes.IndexOf(CommOpcode.Run));
+
+        _esc.StopEntersBraking = true;
+        Assert.Null(await _drive.StopAsync());
+        Assert.Equal(MotorActivity.Braking, _drive.Status.Activity);
     }
 
     private async Task ConnectAsync()
@@ -109,6 +127,9 @@ public sealed class BridgeStirrerDriveTests
         };
         public List<CommOpcode> Opcodes { get; } = [];
         public HashSet<CommOpcode> Reject { get; } = [];
+        public bool ReportDirection { get; set; }
+        public bool StopEntersBraking { get; set; }
+        public MotorDirection Direction { get; private set; }
         public int Setpoint { get; private set; }
         public bool IsOpen { get; private set; }
         public HidDeviceDescriptor? CurrentDevice => IsOpen ? Device : null;
@@ -139,8 +160,13 @@ public sealed class BridgeStirrerDriveTests
                 switch (request.Opcode)
                 {
                     case CommOpcode.GetStatus:
-                        payload = new byte[10];
+                        payload = new byte[ReportDirection ? 51 : 10];
                         payload[0] = _appState;
+                        if (ReportDirection)
+                        {
+                            byte dir = (byte)Direction;
+                            payload[50] = (byte)(dir | (dir << 1) | (_appState == 13 ? 1 << 5 : 0));
+                        }
                         break;
                     case CommOpcode.GetConfig:
                         payload = EscProtocol.ConfigPayload((ConfigParam)request.Parameter, Config[(ConfigParam)request.Parameter]);
@@ -148,9 +174,14 @@ public sealed class BridgeStirrerDriveTests
                     case CommOpcode.SetConfig when request.Parameter == (byte)ConfigParam.SpeedRamp:
                         Config[ConfigParam.SpeedRamp] = BitConverter.ToUInt16(request.Payload);
                         break;
+                    case CommOpcode.SetDirection:
+                        Direction = (MotorDirection)request.Payload[0];
+                        payload = [request.Payload[0]];
+                        break;
                     case CommOpcode.SetSpeedRpm: Setpoint = BitConverter.ToUInt16(request.Payload); break;
                     case CommOpcode.Run: _appState = 6; break;
-                    case CommOpcode.Stop or CommOpcode.EmergencyStop: _appState = 0; break;
+                    case CommOpcode.Stop: _appState = (byte)(StopEntersBraking && _appState == 6 ? 13 : 0); break;
+                    case CommOpcode.EmergencyStop: _appState = 0; break;
                 }
             }
             _responses.Enqueue(EscProtocol.Parse(EscProtocol.BuildFrame(

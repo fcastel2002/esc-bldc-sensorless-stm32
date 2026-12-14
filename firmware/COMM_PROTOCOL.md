@@ -55,9 +55,10 @@ Responses echo `seq`, `opcode`, and `param`, set `type=0x81`, and place the resu
 | `0x01` | `PING` | ignored | any `0..52` bytes | echoed payload |
 | `0x02` | `GET_STATUS` | ignored | empty | status payload below |
 | `0x10` | `RUN` | ignored | empty | empty |
-| `0x11` | `STOP` | ignored | empty | empty |
-| `0x12` | `ESTOP` | ignored | empty | empty; immediate and accepted in every operational state |
+| `0x11` | `STOP` | ignored | empty | empty; enters `BRAKING` from spinning states (`FOC_STARTUP`/`RUNNING`/`READY`/`CLOSEDLOOP`), cancels pending reversal if already `BRAKING`, returns to `IDLE` from manual modes |
+| `0x12` | `ESTOP` | ignored | empty | empty; immediate power-stage cut (`EN=0`, `IDLE`), accepted in every operational state |
 | `0x13` | `SET_SPEED_RPM` | ignored | `uint16 rpm` | empty |
+| `0x15` | `SET_DIRECTION` | ignored | `uint8 direction` (`0=Forward`, `1=Reverse`) | echoed `uint8 direction`; changes immediately in `IDLE`, or brakes and auto-restarts in the new direction when spinning |
 | `0x20` | `GET_CONFIG` | config param | empty | config value |
 | `0x21` | `SET_CONFIG` | config param | config value | empty |
 | `0x22` | `RESET_CONFIG` | config param or `0xFF` | empty | empty |
@@ -86,7 +87,7 @@ sweep.
 configuration.
 
 The firmware version is not part of this protocol: it is the USB `bcdDevice`
-(`FIRMWARE_VERSION_BCD` in `usbd_desc.c`, `0x0201` = 2.01), which the host reads
+(`FIRMWARE_VERSION_BCD` in `usbd_desc.c`, `0x0202` = 2.02), which the host reads
 without opening the device. Builds before it was versioned report 2.00.
 
 ### `GET_STATUS` response payload
@@ -120,10 +121,11 @@ without opening the device. Builds before it was versioned report 2.00.
 | 39..40 | `uint16` | phase-W consistency checks failed this run |
 | 41..48 | 4 x `uint16` | the four phase-W intervals of the last check, oldest first, TIM2 ticks (400/72 MHz = 5.556 us) |
 | 49 | `uint8` | bits 0..3: interval `i` ends on a rising W crossing; bit 7: `1` = PWM-synchronised sampled detector (`ESC_ZC_SAMPLED`), `0` = TIM2 edge capture |
+| 50 | `uint8` | direction & braking flags: bit 0 commanded direction (`0=Forward/A`, `1=Reverse/B`), bit 1 target direction, bit 2 `reverse_pending` (`1` while `BRAKING` will auto-restart in target direction), bits 3..4 BEMF-sensed direction (`0=Unknown/Stopped`, `1=Forward/A`, `2=Reverse/B`), bits 5..6 active brake stage (`0=None`, `1=ShortCircuit`, `2=DcHold`, `3=VerifyStop`), bit 7 reserved (`0`) |
 
 Counters in bytes 33..49 reset on `RUN`; all of them saturate at `0xFFFF`.
 
-The current payload is 50 bytes; 18-, 20-, 24-, 26- and 31-byte variants (without the
+The current payload is 51 bytes; 10-, 18-, 20-, 24-, 26-, 31- and 50-byte variants (without the
 trailing fields) are also accepted by the GUI. The probe only reports the sensor as
 present after the config register reads back the written value, so a floating
 bus that fakes an address ACK is not mistaken for an INA219. Legacy firmware returns 10 bytes; clients must
@@ -149,9 +151,13 @@ reported. `PB6` is also
 (`motor_control_timer_start()`), never `HAL_TIM_OC_Start_IT`.
 
 `app_state=10` identifies the continuous open-loop `SINE_DRIVE` state,
-`app_state=11` the commutation-step debug `STEP_TEST` state, and `app_state=12`
-the passive zero-crossing diagnostic `FREEWHEEL` state. Existing state values
-`0..9` retain their previous numeric assignments.
+`app_state=11` the commutation-step debug `STEP_TEST` state, `app_state=12`
+the passive zero-crossing diagnostic `FREEWHEEL` state, and `app_state=13`
+the active two-stage `BRAKING` state (three-phase low-side short -> bounded
+low-duty DC hold -> passive stop verification). While `BRAKING`, only `PING`,
+`GET_STATUS`, `STOP`, `ESTOP`, `SET_SPEED_RPM`, `SET_DIRECTION`, `GET_CONFIG`,
+and `LOG_*` are accepted. Existing state values `0..9` retain their previous
+numeric assignments.
 
 ## Config parameters
 

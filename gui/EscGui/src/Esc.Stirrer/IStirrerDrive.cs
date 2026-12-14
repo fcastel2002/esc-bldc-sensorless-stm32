@@ -8,6 +8,8 @@ public enum MotorActivity
     /// <summary>Spinning up, or re-locking after losing synchronism.</summary>
     Starting,
     Running,
+    /// <summary>Active electrical braking before stopping or reversing.</summary>
+    Braking,
     /// <summary>Something else owns the motor (manual test, configuration, hardware error).</summary>
     Busy,
 }
@@ -24,6 +26,8 @@ public sealed record DriveStatus(
     /// <summary>null when not connected or not reported.</summary>
     public string? FirmwareVersion { get; init; }
     public string? SerialNumber { get; init; }
+    /// <summary>Active rotation direction reported by the ESC, or null when unsupported/disconnected.</summary>
+    public Rotation? ActualRotation { get; init; }
 }
 
 /// <summary>What the stirring engine needs from the motor. Commands return an error message, or null when accepted.</summary>

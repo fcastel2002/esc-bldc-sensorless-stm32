@@ -653,6 +653,56 @@ public sealed class ProtocolTests
         Assert.Throws<EscProtocolException>(() => EscProtocol.DecodeLoadSweepPoints(EscProtocol.Parse(raw)));
     }
 
+    [Fact]
+    public void SetDirectionPayloadAndDecodeRoundTrip()
+    {
+        Assert.Equal((byte)0x15, (byte)CommOpcode.SetDirection);
+        Assert.Equal([0x00], EscProtocol.DirectionPayload(MotorDirection.Forward));
+        Assert.Equal([0x01], EscProtocol.DirectionPayload(MotorDirection.Reverse));
+        Assert.Throws<ArgumentOutOfRangeException>(() => EscProtocol.DirectionPayload((MotorDirection)2));
+
+        byte[] raw = EscProtocol.BuildFrame(
+            9, CommOpcode.SetDirection, 0, [0x01], CommFrameType.Response, CommStatus.Ok);
+        Assert.Equal(MotorDirection.Reverse, EscProtocol.DecodeDirection(EscProtocol.Parse(raw)));
+
+        byte[] bad = EscProtocol.BuildFrame(
+            9, CommOpcode.SetDirection, 0, [0x02], CommFrameType.Response, CommStatus.Ok);
+        Assert.Throws<EscProtocolException>(() => EscProtocol.DecodeDirection(EscProtocol.Parse(bad)));
+    }
+
+    [Fact]
+    public void DecodeStatusReadsDirectionAndBrakingExtension()
+    {
+        byte[] payload = new byte[51];
+        payload[0] = 13; // BRAKING
+        // bit0=0 (Forward commanded), bit1=1 (Reverse target), bit2=1 (reverse pending),
+        // bits3..4=1 (Forward sensed), bits5..6=2 (DcHold)
+        payload[50] = (byte)(0x00 | (1 << 1) | (1 << 2) | (1 << 3) | (2 << 5));
+        byte[] raw = EscProtocol.BuildFrame(
+            4, CommOpcode.GetStatus, 0, payload, CommFrameType.Response, CommStatus.Ok);
+
+        EscStatus status = EscProtocol.DecodeStatus(EscProtocol.Parse(raw));
+
+        Assert.Equal("BRAKING", status.AppStateName);
+        Assert.NotNull(status.Direction);
+        Assert.Equal(MotorDirection.Forward, status.Direction!.Commanded);
+        Assert.Equal(MotorDirection.Reverse, status.Direction.Target);
+        Assert.True(status.Direction.ReversePending);
+        Assert.Equal(SensedDirection.Forward, status.Direction.Sensed);
+        Assert.Equal(BrakeStage.DcHold, status.Direction.BrakeStage);
+    }
+
+    [Fact]
+    public void DecodeStatus50BytePayloadHasNoDirectionExtension()
+    {
+        byte[] raw = EscProtocol.BuildFrame(
+            4, CommOpcode.GetStatus, 0, new byte[50], CommFrameType.Response, CommStatus.Ok);
+
+        EscStatus status = EscProtocol.DecodeStatus(EscProtocol.Parse(raw));
+        Assert.NotNull(status.ZcDiagnostics);
+        Assert.Null(status.Direction);
+    }
+
     private static void WritePoint(
         Span<byte> target,
         ushort reference,

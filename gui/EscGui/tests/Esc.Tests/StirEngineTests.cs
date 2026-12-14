@@ -76,6 +76,24 @@ public sealed class StirEngineTests
     }
 
     [Fact]
+    public async Task MixedDirectionStaircaseBrakesAndReversesBetweenSteps()
+    {
+        StirProgram program = StirProgram.Profile(
+            [new StirSegment(600, TimeSpan.FromSeconds(5), Rotation.Forward), new StirSegment(900, TimeSpan.FromSeconds(5), Rotation.Reverse)],
+            cycles: 1);
+        Assert.Null(await _engine.StartAsync(program));
+        await RunAsync(8.5);
+        Assert.Equal(StirPhase.ReversePause, _engine.State.Phase);
+
+        await RunAsync(2.5);
+        Assert.Equal(Rotation.Reverse, _engine.State.Rotation);
+
+        await RunAsync(10);
+        Assert.Equal(StirOutcome.Completed, _engine.State.Outcome);
+        Assert.Equal(["start 600 Forward", "stop", "start 900 Reverse", "stop"], _drive.Commands);
+    }
+
+    [Fact]
     public async Task AlternatingStopsAndWaitsBeforeReversing()
     {
         StirProgram program = StirProgram.Alternating(
