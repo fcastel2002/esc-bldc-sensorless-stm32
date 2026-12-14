@@ -1,10 +1,10 @@
 % =====================================================================
-% Agitador magnético con motor BLDC sensorless - presentación de la mesa
+% Agitador magnético con motor BLDC sensorless - presentación final
 % Compilar desde esta carpeta (dos pasadas para el total de slides):
 %   pdflatex presentacion_agitador.tex
-% Las figuras leen datos/aire.dat y datos/agua.dat. Para regenerarlos desde
-% los CSV de la página /curvas (desde la raíz del repo):
-%   python docs/presentacion/preparar_datos.py
+% Las figuras leen los datos y las fotos del informe v2
+% (tf_control_y_sistemas/informe/datos y figuras). rampas.dat se regenera con
+% simulacion_agitador/desenganche_rampas.m.
 % =====================================================================
 \documentclass[aspectratio=169,10pt,t]{beamer}
 
@@ -14,10 +14,17 @@
 \usepackage{lmodern}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,}, group-separator={.}, per-mode=symbol,
+  exponent-product=\cdot}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,calc}
+\usepackage[european]{circuitikz}
 \usepackage{pgfplots}
 \pgfplotsset{compat=1.18}
+
+\newcommand{\datos}{../../tf_control_y_sistemas/informe/datos}
+\newcommand{\figs}{../../tf_control_y_sistemas/informe/figuras}
 
 % ---------------------------------------------------------------------
 % Estilo
@@ -49,7 +56,9 @@
   {\color{gris}\tiny Francisco Castel \textperiodcentered{} Control y Sistemas \textperiodcentered{} Agitador magnético BLDC sensorless}%
   \hfill{\color{gris}\tiny\insertframenumber/\inserttotalframenumber}\hspace{0.75cm}}\vspace{0.28cm}}
 
-\newcommand{\titulito}[1]{{\color{azul}\small\bfseries #1}\par\vspace{0.3em}}
+\newcommand{\titulito}[1]{{\color{azul}\small\bfseries #1}\par\vspace{0.25em}}
+
+\ctikzset{bipoles/length=0.75cm, amplifiers/scale=0.75}
 
 \pgfplotsset{
   estilo/.style={
@@ -59,11 +68,9 @@
     grid=major, grid style={grisclaro},
     /pgf/number format/.cd, use comma, 1000 sep={},
   },
-  % Dibuja sólo las filas cuya columna #1 vale #2.
-  discard if not/.style 2 args={
-    x filter/.append code={%
-      \edef\tempa{\thisrow{#1}}\edef\tempb{#2}%
-      \ifx\tempa\tempb\else\def\pgfmathresult{inf}\fi}},
+  mini/.style={estilo, width=3.75cm, height=2.75cm,
+    tick label style={font=\tiny}, label style={font=\tiny},
+    xlabel style={yshift=3pt}, ylabel style={yshift=-3pt}},
 }
 
 \begin{document}
@@ -73,273 +80,553 @@
 % =====================================================================
 \begin{frame}[plain,c]
   \begin{columns}[c]
-    \begin{column}{0.56\textwidth}
+    \begin{column}{0.5\textwidth}
       {\color{acento}\scriptsize\bfseries CONTROL Y SISTEMAS \textperiodcentered{} TRABAJO FINAL}\par
       \vspace{0.7em}
       {\color{azul}\LARGE\bfseries Agitador magnético con\\[0.1em] motor BLDC sensorless\par}
-      \vspace{1.6em}
+      \vspace{0.6em}
+      {\color{gris}\normalsize Control de agitación frente a\\ variaciones de viscosidad\par}
+      \vspace{1.5em}
       {\small\bfseries Francisco Castel}\par
-      {\small Facultad de Ingeniería \textperiodcentered{} Universidad Nacional de Cuyo}\par
+      {\small Facultad de Ingeniería\\ Universidad Nacional de Cuyo}\par
       \vspace{0.4em}
       {\small\color{gris}15 de diciembre de 2026}\par
     \end{column}
-    \begin{column}{0.42\textwidth}
+    \begin{column}{0.47\textwidth}
       \centering
-      \begin{tikzpicture}[line cap=round, scale=1.12]
-        % vaso con agua
-        \fill[acento!12] (-1.42,1.93) rectangle (1.42,3.35);
-        \draw[gris!80!black, line width=1pt] (-1.48,3.75) -- (-1.48,1.87) -- (1.48,1.87) -- (1.48,3.75);
-        \node[font=\tiny, text=acento!70!black] at (0,3.12) {fluido};
-        % píldora (polos opuestos al imán impulsor)
-        \fill[azul!55] (-0.72,1.95) rectangle (0,2.15);
-        \fill[rojo!60] (0,1.95) rectangle (0.72,2.15);
-        \draw[gris!80!black] (-0.72,1.95) rectangle (0.72,2.15);
-        \draw[-{Stealth[length=3.5pt]}, acento, thick]
-          ($(0,2.05)+(200:0.92 and 0.2)$) arc[start angle=200, end angle=340, x radius=0.92, y radius=0.2];
-        % base
-        \fill[grisclaro] (-1.85,1.66) rectangle (1.85,1.81);
-        \draw[gris] (-1.85,1.66) rectangle (1.85,1.81);
+      \setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}%
+      \begin{minipage}[t]{0.485\linewidth}\centering
+        {\color{gris!50}\fbox{\includegraphics[width=\dimexpr\linewidth-0.8pt\relax]{\figs/banco_base_electronica.jpg}}}\\[3pt]
+        {\tiny\color{gris} Motor, imán impulsor y electrónica}
+      \end{minipage}\hfill
+      \begin{minipage}[t]{0.485\linewidth}\centering
+        {\color{gris!50}\fbox{\includegraphics[width=\dimexpr\linewidth-0.8pt\relax]{\figs/banco_vaso_barra.png}}}\\[3pt]
+        {\tiny\color{gris} Vaso con agua y píldora}
+      \end{minipage}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+% 2. Hardware: conjunto mecánico y detección de cruces por cero
+% Guion: el motor mueve el imán impulsor; el acople magnético arrastra la
+% píldora a través del fondo del vaso. Sólo se mide la velocidad del rotor.
+% A la derecha, el canal de una fase: filtro RC, neutro virtual y LM339.
+% =====================================================================
+\begin{frame}{Conjunto motor + imán + píldora y detección de cruces por cero}
+  \vspace{0.2em}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \centering
+      \begin{tikzpicture}[line cap=round, font=\tiny,
+          anot/.style={gris!80!black, thin},
+          txt/.style={anchor=west, align=left, inner sep=1pt}]
+        % motor
+        \fill[grisclaro] (-1.35,0) rectangle (1.35,0.85);
+        \draw[gris] (-1.35,0) rectangle (1.35,0.85);
+        \node[align=center] at (0,0.42) {motor BLDC\\(disco rígido)};
+        \fill[gris!55] (-0.22,0.85) rectangle (0.22,1.08);
         % imán impulsor
-        \fill[rojo!60] (-0.78,1.27) rectangle (0,1.47);
-        \fill[azul!55] (0,1.27) rectangle (0.78,1.47);
-        \draw[gris!80!black] (-0.78,1.27) rectangle (0.78,1.47);
-        \draw[-{Stealth[length=3.5pt]}, azul, thick]
-          ($(0,1.37)+(200:0.98 and 0.2)$) arc[start angle=200, end angle=340, x radius=0.98, y radius=0.2];
-        % eje y motor
-        \fill[gris!60] (-0.06,1.0) rectangle (0.06,1.27);
-        \fill[grisclaro] (-0.85,0.1) rectangle (0.85,1.0);
-        \draw[gris] (-0.85,0.1) rectangle (0.85,1.0);
-        \node[font=\tiny, align=center] at (0,0.55) {motor BLDC\\(disco rígido)};
+        \fill[rojo!65] (-0.95,1.08) rectangle (0,1.32);
+        \fill[azul!60] (0,1.08) rectangle (0.95,1.32);
+        \draw[gris!80!black] (-0.95,1.08) rectangle (0.95,1.32);
+        \node[text=white, font=\tiny\bfseries] at (-0.48,1.2) {N};
+        \node[text=white, font=\tiny\bfseries] at (0.48,1.2) {S};
+        \draw[-{Stealth[length=3pt]}, azul, thick]
+          ($(0,1.2)+(200:1.15 and 0.2)$) arc[start angle=200, end angle=340, x radius=1.15, y radius=0.2];
+        % soporte impreso
+        \fill[grisclaro] (-1.85,1.5) rectangle (1.85,1.6);
+        \draw[gris] (-1.85,1.5) rectangle (1.85,1.6);
+        % vaso y fluido
+        \fill[acento!12] (-1.6,1.68) rectangle (1.6,3.55);
+        \draw[gris!80!black, line width=0.9pt] (-1.65,4.05) -- (-1.65,1.63) -- (1.65,1.63) -- (1.65,4.05);
+        \node[text=acento!70!black] at (0,3.2) {fluido ($\rho$, $\mu$)};
+        % píldora (polos opuestos a los del imán)
+        \fill[azul!60] (-0.65,1.72) rectangle (0,1.94);
+        \fill[rojo!65] (0,1.72) rectangle (0.65,1.94);
+        \draw[gris!80!black, rounded corners=1pt] (-0.65,1.72) rectangle (0.65,1.94);
+        \node[text=white, font=\tiny\bfseries] at (-0.33,1.83) {S};
+        \node[text=white, font=\tiny\bfseries] at (0.33,1.83) {N};
+        \draw[-{Stealth[length=3pt]}, acento!80!black, thick]
+          ($(0,1.83)+(200:0.85 and 0.17)$) arc[start angle=200, end angle=340, x radius=0.85, y radius=0.17];
+        % líneas de campo del acople
+        \draw[rojo!70, densely dashed] (-0.82,1.32) .. controls (-0.9,1.55) .. (-0.55,1.72);
+        \draw[azul!70, densely dashed] (0.82,1.32) .. controls (0.9,1.55) .. (0.55,1.72);
         % rótulos
-        \draw[gris] (0.8,2.05) -- (1.9,2.45);
-        \node[font=\tiny, anchor=west, align=left] at (1.9,2.45) {píldora: $\omega_2$\\{\color{rojo}no se mide}};
-        \draw[gris] (0.85,1.37) -- (1.9,1.05);
-        \node[font=\tiny, anchor=west, align=left] at (1.9,1.05) {imán: $\omega_1$\\{\color{acento!70!black}se mide (BEMF)}};
+        \node[txt] (tf) at (2.0,3.05) {$T_{f2}(\omega_2)$: arrastre del\\fluido y roce con el fondo};
+        \draw[anot] (1.25,2.75) -- (tf.west);
+        \node[txt] (pil) at (2.0,2.2) {\textbf{píldora}: $J_2$, $\omega_2$, $\theta_2$\\{\color{rojo}$\omega_2$ no se mide}};
+        \draw[anot] (0.65,1.86) -- (pil.west);
+        \node[txt] (aco) at (2.0,1.42) {\textbf{acople}: $T_c=T_{\max}\sin\delta$\\$\delta=\theta_1-\theta_2$};
+        \draw[anot] (0.95,1.45) -- (aco.west);
+        \node[txt] (rot) at (2.0,0.75) {\textbf{rotor + imán}: $J_1$, $\omega_1$, $\theta_1$\\{\color{acento!70!black}$\omega_1$ se mide (FCEM)}};
+        \draw[anot] (0.95,1.13) -- (rot.west);
+        \node[txt] (mot) at (2.0,0.12) {$T_e=k\,i$; rodamientos $T_{f1}(\omega_1)$};
+        \draw[anot] (1.35,0.25) -- (mot.west);
+        % vista superior
+        \begin{scope}[shift={(3.3,4.2)}]
+          \node[text=gris] at (0,0.82) {vista superior};
+          \draw[gris!50, densely dotted] (0,0) circle (0.6);
+          \draw[gris!75!black, line width=2pt] (215:0.55) -- (35:0.55);
+          \draw[rojo, line width=1.4pt] (180:0.42) -- (0:0.42);
+          \draw[-{Stealth[length=2.5pt]}, acento!80!black] (0:0.3) arc[start angle=0, end angle=35, radius=0.3];
+          \node at (17:0.46) {$\delta$};
+          \draw[-{Stealth[length=2.5pt]}, azul] (100:0.6) arc[start angle=100, end angle=150, radius=0.6];
+          \node[anchor=west, text=gris!75!black] at (35:0.6) {imán};
+          \node[anchor=west, text=rojo] at (0:0.62) {píldora};
+        \end{scope}
       \end{tikzpicture}
     \end{column}
-  \end{columns}
-\end{frame}
-
-% =====================================================================
-% 2. Sistema
-% Guion: recorrer el diagrama. Arranque a lazo abierto, después six-step con
-% cruces por cero y PI de velocidad. El INA219 mide la corriente de bus.
-% =====================================================================
-\begin{frame}{Sistema implementado}
-  \vspace{0.8em}
-  \begin{columns}[T]
-    \begin{column}{0.58\textwidth}
-      \centering
-      \begin{tikzpicture}[baseline=(current bounding box.north),
-          bloque/.style={draw=azul, fill=azul!5, rounded corners=2pt, align=center,
-            font=\scriptsize, minimum height=0.85cm, inner sep=2.5pt},
-          sensor/.style={draw=acento, fill=acento!7, rounded corners=2pt, align=center,
-            font=\scriptsize, minimum height=0.65cm, inner sep=2.5pt},
-          flecha/.style={-{Stealth[length=4pt]}, thick, gris!90!black},
-          lbl/.style={font=\tiny, text=gris!90!black}]
-        \node[bloque, minimum width=2.0cm] (mcu) at (0,0) {\textbf{STM32F103}};
-        \node[bloque, minimum width=1.2cm] (puente) at (2.55,0) {\textbf{L298N}};
-        \node[bloque, minimum width=1.4cm] (motor) at (4.45,0) {\textbf{Motor}\\BLDC};
-        \node[bloque, minimum width=1.35cm, draw=rojo, fill=rojo!5] (pildora) at (6.35,0) {\textbf{Píldora}};
-        \node[sensor] (lm) at (2.55,-1.2) {LM339: cruces por cero};
-        \node[sensor] (ina) at (3.0,1.2) {INA219: $V_{bus}$, $I_{bus}$};
-        \node[bloque, minimum width=1.5cm, minimum height=0.65cm] (gui) at (-0.35,1.2) {\textbf{GUI} (PC)};
-        \draw[flecha] (mcu) -- node[lbl, above] {PWM} (puente);
-        \draw[flecha] (puente) -- node[lbl, above] {3 fases} (motor);
-        \draw[flecha, rojo, dashed] (motor) -- node[lbl, above, text=rojo] {imán} (pildora);
-        \draw[flecha] (motor.south) |- (lm.east);
-        \draw[flecha] (lm.west) -| (mcu.south);
-        \draw[flecha] (ina.south -| puente.north) -- (puente.north);
-        \draw[flecha, dashed] (ina.west) -| ([xshift=0.75cm]mcu.north);
-        \draw[{Stealth[length=4pt]}-{Stealth[length=4pt]}, thick, gris!90!black]
-          (gui.south) -- node[lbl, left] {USB} (gui.south |- mcu.north);
-      \end{tikzpicture}
-    \end{column}
-    \begin{column}{0.38\textwidth}
-      \small
-      \begin{itemize}\setlength{\itemsep}{0.7em}
-        \item Arranque SPWM a lazo abierto
-        \item Six-step por cruces por cero
-        \item PI de velocidad cada 2 ms
-        \item Medición de corriente de bus
-        \item Barrido de carga automático
-      \end{itemize}
-    \end{column}
-  \end{columns}
-\end{frame}
-
-% =====================================================================
-% 3. No linealidad 1: zona ciega
-% Guion: la BEMF es proporcional a la velocidad. Por debajo de unas
-% 300-400 rpm el comparador no detecta cruces, así que el arranque es a lazo
-% abierto y el rotor puede perder el paso.
-% =====================================================================
-\begin{frame}{Zona ciega a baja velocidad}
-  \begin{columns}[T]
-    \begin{column}{0.52\textwidth}
-      \vspace{0.6em}
-      \begin{tikzpicture}[baseline=(current bounding box.north)]
-        \begin{axis}[estilo, height=5.4cm, xmin=0, xmax=1500, ymin=0, ymax=1.3,
-            xlabel={$n$ [rpm]}, ylabel={BEMF por fase [V]},
-            xtick={0,1000,1500}, ytick={0,0.5,1},
-            extra x ticks={350}, extra x tick labels={$n_{ciego}$},
-            extra x tick style={tick label style={text=rojo}, grid=none}, clip=false]
-          \fill[rojo!14] (axis cs:0,0) rectangle (axis cs:300,1.3);
-          \fill[rojo!7] (axis cs:300,0) rectangle (axis cs:400,1.3);
-          \fill[gris!12] (axis cs:0,0) rectangle (axis cs:1500,0.29);
-          \draw[rojo, dashed, thick] (axis cs:0,0.29) -- (axis cs:1500,0.29)
-            node[pos=0.8, above, font=\tiny, text=rojo] {umbral del comparador};
-          \addplot[azul, very thick, domain=0:1500, samples=2] {0.000827*x};
-          \node[font=\tiny\bfseries, text=rojo, rotate=90] at (axis cs:150,0.85) {zona ciega};
-        \end{axis}
-      \end{tikzpicture}
-    \end{column}
-    \begin{column}{0.44\textwidth}
-      \vspace{1.6em}
-      \[ e = k_e\,\omega_1 \]
-      \vspace{0.6em}
-      \begin{itemize}\setlength{\itemsep}{0.8em}
-        \item Bajo $n_{ciego} \approx 300$--$400$ rpm no hay cruces por cero
-        \item Arranque a lazo abierto
-        \item Con mucha carga el rotor pierde el paso
-      \end{itemize}
-    \end{column}
-  \end{columns}
-\end{frame}
-
-% =====================================================================
-% 4. No linealidad 2: acople magnético
-% Guion: el acople transmite como máximo T_max. Si la carga lo supera, la
-% píldora patina. El PI regula el motor y no lo detecta; se ve en la
-% corriente de bus, que cae por debajo de la tara.
-% =====================================================================
-\begin{frame}{Desenganche de la píldora}
-  \begin{columns}[T]
-    \begin{column}{0.44\textwidth}
-      \begin{tikzpicture}[baseline=(current bounding box.north)]
-        \begin{axis}[estilo, height=4.4cm, xmin=0, xmax=3.35, ymin=0, ymax=1.32,
-            xlabel={desfase $N_a\,\delta$}, ylabel={torque transmitido},
-            xtick={0,1.5708,3.1416}, xticklabels={$0$,$\pi/2$,$\pi$},
-            ytick={0.55,1}, yticklabels={$T_L$,$T_{\max}$}, clip=false]
-          \addplot[azul, very thick, domain=0:3.1416, samples=80] {sin(deg(x))};
-          \draw[acento, thick, dashed] (axis cs:0,0.55) -- (axis cs:3.35,0.55);
-          \node[circle, fill=acento, inner sep=1.7pt] at (axis cs:0.5824,0.55) {};
-        \end{axis}
-      \end{tikzpicture}
-
-      \vspace{0.4em}
-      \footnotesize
-      \[ J_2\,\dot\omega_2 = T_{\max}\sin(N_a\delta) - T_L(\omega_2) \]
-      \centering Equilibrio sólo si $T_L \le T_{\max}$
-    \end{column}
-    \begin{column}{0.54\textwidth}
-      \begin{tikzpicture}[baseline=(current bounding box.north)]
-        \begin{axis}[estilo, height=4.4cm, xmin=900, xmax=3100, ymin=70, ymax=116,
-            xlabel={$n$ [rpm]}, ylabel={$I_{bus}$ [mA]}]
-          \fill[rojo!9] (axis cs:2000,70) rectangle (axis cs:2250,116);
-          \addplot[gris, thick, mark=o, mark size=1.4pt] table[x=rpm, y=ibus] {datos/aire.dat};
-          \addplot[azul, thick, mark=*, mark size=1.6pt, discard if not={acoplado}{1}] table[x=rpm, y=ibus] {datos/agua.dat};
-          \addplot[rojo, thick, mark=*, mark size=1.6pt, discard if not={acoplado}{0}] table[x=rpm, y=ibus] {datos/agua.dat};
-          \node[font=\tiny, text=azul, anchor=south] at (axis cs:1560,105) {agua, enganchada};
-          \node[font=\tiny, text=gris!90!black, anchor=north west] at (axis cs:1250,78) {tara (vaso vacío)};
-          \node[font=\tiny, text=rojo, anchor=north] at (axis cs:2700,86) {agua, suelta};
-        \end{axis}
-      \end{tikzpicture}
-
-      \vspace{0.4em}
-      \footnotesize
-      \centering El PI mide sólo el motor: el desenganche se ve en $I_{bus}$
-    \end{column}
-  \end{columns}
-\end{frame}
-
-% =====================================================================
-% 5. Curvas de carga
-% Guion: barrido automático, tara con el vaso vacío y la diferencia de
-% corriente a igual velocidad da el torque de carga. Nombrar los ensayos que
-% faltan.
-% =====================================================================
-\begin{frame}{Curvas de carga}
-  \begin{columns}[T]
     \begin{column}{0.48\textwidth}
-      \titulito{Método}
-      \small
-      \begin{enumerate}\setlength{\itemsep}{0.6em}
-        \item Barrido de velocidad en escalera
-        \item Tara con el vaso vacío
-        \item Torque de carga a igual velocidad:
-          \[ \Delta T = K_t\,\frac{I_{bus} - I_{tara}}{d} \]
-        \item Velocidad de desenganche $n_{dec}$
+      \centering
+      \resizebox{\linewidth}{!}{%
+      \begin{circuitikz}[font=\scriptsize]
+        \node[op amp, noinv input up] (cmp) at (4.55,1.95) {};
+        \coordinate (A) at (1.6,2.6);
+        \coordinate (P) at ($(cmp.+)+(-0.45,0)$);
+        \draw (0,2.6) node[left]{$v_U$} to[short, o-] (0.25,2.6) to[R, l=$R_1$] (1.35,2.6) to[short, -*] (A);
+        \draw (A) to[C, l_=$C_1$] (1.6,1.45) node[ground]{};
+        \draw (A) -- (2.55,2.6) to[short, *-] (P |- A) to[short, *-] (P) -- (cmp.+);
+        \draw (2.55,2.6) to[R, l=$R_4$, -*] (2.55,1.25) coordinate (N);
+        \draw (N) -| ($(cmp.-)+(-0.45,0)$) -- (cmp.-);
+        \draw (N) -- (2.55,0.95) node[below, align=center, font=\tiny]{$R_5$ (V) y\\$R_6$ (W)};
+        \node[font=\tiny, anchor=east] at (2.5,1.15) {$v_N$};
+        \draw (cmp.out) to[short, -*] ++(0.3,0) coordinate (O1) -- ++(0,1.25) coordinate (O2);
+        \draw (O2) to[R, l_=$R_h$] (P |- O2) -- (P |- A);
+        \draw (O1) to[short, -*] ++(0.55,0) coordinate (O3) to[short, -o] ++(0.6,0) node[right]{ZC$_U$};
+        \draw (O3) to[R, l_=$R_{pu}$] ++(0,1.05) node[vcc]{\SI{3.3}{V}};
+        \node[font=\tiny] at ($(cmp.center)+(0,-0.62)$) {LM339 ($\times 3$)};
+      \end{circuitikz}}
+
+      \vspace{0.3em}
+      \raggedright\scriptsize
+      \begin{itemize}\setlength{\itemsep}{0.25em}
+        \item $R_{1\ldots6}=\SI{10}{k\ohm}$, $C_{1\ldots3}=\SI{47}{nF}$, $R_h=\SI{100}{k\ohm}$
+          (histéresis); $R_{pu}$: pull-up interno del STM32.
+        \item $R_{4\ldots6}$ arman el \textbf{neutro virtual}
+          $v_N=\tfrac13(v'_U+v'_V+v'_W)$: no hace falta el neutro del motor.
+        \item \textbf{Pasabajos} para la señal de fase:
+          $\dfrac{v'_U-v_N}{v_U-\bar v}=\dfrac{1/2}{1+s\,RC/2}$,
+          $f_c=\dfrac{1}{\pi RC}\approx\SI{680}{Hz}$
+          $\Rightarrow$ atraso de $3^\circ$ a $11^\circ$ eléctricos (1000--3900 rpm).
+        \item Salida de \textbf{colector abierto}: el LM339 alimentado a \SI{12}{V}
+          entrega niveles de \SI{3.3}{V} al micro.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+% 3. Conmutación six-step
+% Guion: en cada sector conducen dos fases y la tercera flota. Su FCEM cruza
+% el neutro a mitad del sector; la conmutación ideal es 30 grados después.
+% Contar cómo lo hace el firmware, de arranque a lazo cerrado.
+% =====================================================================
+\begin{frame}{Conmutación six-step sin sensores}
+  \begin{columns}[T]
+    \begin{column}{0.53\textwidth}
+      \centering
+      \begin{tikzpicture}[x=0.0182cm, y=1cm, font=\tiny]
+        \foreach \a in {0,60,...,360} \draw[grisclaro, thick] (\a,-0.32) -- (\a,2.62);
+        \foreach \a/\pa/\fl in {30/{U$+$V$-$}/{W$\downarrow$}, 90/{U$+$W$-$}/{V$\uparrow$},
+            150/{V$+$W$-$}/{U$\downarrow$}, 210/{V$+$U$-$}/{W$\uparrow$},
+            270/{W$+$U$-$}/{V$\downarrow$}, 330/{W$+$V$-$}/{U$\uparrow$}} {
+          \node[text=azul, font=\tiny\bfseries] at (\a,3.08) {\pa};
+          \node[text=rojo] at (\a,2.8) {flota \fl};
+        }
+        \foreach \y in {0.2,1.2,2.2} \draw[gris!45, densely dashed] (0,\y) -- (360,\y);
+        \node[left] at (0,2.2) {$e_U$};
+        \node[left] at (0,1.2) {$e_V$};
+        \node[left] at (0,0.2) {$e_W$};
+        \draw[azul, thick] plot coordinates {(0,2.5) (120,2.5) (180,1.9) (300,1.9) (360,2.5)};
+        \draw[azul, thick] plot coordinates {(0,0.9) (60,0.9) (120,1.5) (240,1.5) (300,0.9) (360,0.9)};
+        \draw[azul, thick] plot coordinates {(0,0.5) (60,-0.1) (180,-0.1) (240,0.5) (360,0.5)};
+        \draw[rojo, very thick] (120,2.5) -- (180,1.9) (300,1.9) -- (360,2.5);
+        \draw[rojo, very thick] (60,0.9) -- (120,1.5) (240,1.5) -- (300,0.9);
+        \draw[rojo, very thick] (0,0.5) -- (60,-0.1) (180,-0.1) -- (240,0.5);
+        \foreach \x/\y in {30/0.2, 90/1.2, 150/2.2, 210/0.2, 270/1.2, 330/2.2}
+          \fill[rojo] (\x,\y) circle (1.5pt);
+        \foreach \a in {60,120,...,360}
+          \fill[azul] (\a,-0.3) -- ++(-4,-0.14) -- ++(8,0) -- cycle;
+        \node[right] at (360,-0.32) {$\theta_e$};
+        % 30 grados ideal y 15 grados del firmware
+        \draw[{Stealth[length=2.5pt]}-{Stealth[length=2.5pt]}, azul] (210,-0.62) -- (240,-0.62)
+          node[right] {$30^\circ$: conmutación ideal};
+        \draw[-{Stealth[length=2.5pt]}, acento!80!black, thick] (210,-0.88) -- (225,-0.88)
+          node[right] {$15^\circ$: firmware ($T_{60}/4$)};
+        \fill[rojo] (8,-0.62) circle (1.5pt);
+        \node[right] at (14,-0.62) {cruce por cero};
+        \fill[azul] (10,-0.82) -- ++(-4,-0.14) -- ++(8,0) -- cycle;
+        \node[right] at (14,-0.88) {conmutación};
+      \end{tikzpicture}
+
+      \vspace{0.3em}
+      \raggedright\footnotesize
+      En cada sector de $60^\circ$ conducen dos fases en serie y la tercera
+      \textbf{flota}. Su FCEM cruza el neutro a \textbf{mitad del sector}: la
+      conmutación ideal cae $30^\circ$ eléctricos después del cruce.
+      Promediado por paso, el motor es una máquina de continua:
+      $v=d\,V_{bus}-V_0$, FCEM $k\,\omega_1$, par $k\,i$.
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \titulito{En el firmware (STM32F103)}
+      \scriptsize
+      \begin{enumerate}\setlength{\itemsep}{0.45em}
+        \item \textbf{Arranque}: SPWM a lazo abierto con tabla senoidal
+          (\SIrange{2.1}{9.3}{Hz} en \SI{3}{s}); pasa a six-step con $d=0{,}45$.
+        \item \textbf{Paso}: TIM1 aplica PWM a una fase y LOW a otra; la tercera
+          flota. El flanco esperado alterna $\uparrow$/$\downarrow$.
+        \item \textbf{Cruce}: los LM339 se muestrean en el centro del pulso PWM,
+          sólo en la fase flotante; dos muestras confirman el cruce y hay
+          \emph{blanking} después de conmutar.
+        \item \textbf{Conmutación diferida}: un compare de TIM2 cambia el paso
+          $T_{60}/4$ ($15^\circ$) después del cruce, con $T_{60}$ promediado en
+          6 intervalos. Se adelanta al ideal por el atraso del filtro y de la
+          detección.
+        \item \textbf{Velocidad}: $\hat n=30/(p\,T_{zc})$, con $T_{zc}$ medio
+          período eléctrico. Con cruces consistentes ($\pm25$\,\%) pasa a
+          \texttt{CLOSEDLOOP}: PI cada \SI{2}{ms}.
       \end{enumerate}
     \end{column}
-    \begin{column}{0.48\textwidth}
-      \begin{tikzpicture}[baseline=(current bounding box.north)]
-        \begin{axis}[estilo, height=4.4cm, xmin=1100, xmax=2900, ymin=-0.75, ymax=1.15,
-            xlabel={$n$ [rpm]}, ylabel={$\Delta T$ [mN$\cdot$m]}, ytick={-0.5,0,0.5,1}]
-          \fill[rojo!9] (axis cs:2000,-0.75) rectangle (axis cs:2250,1.15);
-          \draw[gris, thick] (axis cs:1100,0) -- (axis cs:2900,0);
-          \addplot[azul, thick, mark=*, mark size=1.6pt, discard if not={acoplado}{1}] table[x=rpm, y=dT] {datos/agua.dat};
-          \addplot[rojo, thick, mark=*, mark size=1.6pt, discard if not={acoplado}{0}] table[x=rpm, y=dT] {datos/agua.dat};
-          \node[font=\tiny, text=azul, anchor=north] at (axis cs:1640,0.62) {enganchada};
-          \node[font=\tiny, text=rojo, anchor=south] at (axis cs:2580,-0.3) {suelta};
-          \node[font=\tiny, text=rojo, rotate=90] at (axis cs:2125,0.6) {$n_{dec}$};
-        \end{axis}
-      \end{tikzpicture}
-    \end{column}
   \end{columns}
-
-  \vspace{0.8em}
-  {\color{grisclaro}\hrule height 0.6pt}
-  \vspace{0.5em}
-  \footnotesize
-  \textbf{\color{azul}Ensayos pendientes:} repetibilidad \textperiodcentered{} tara sin píldora
-  \textperiodcentered{} rampa \textperiodcentered{} volumen \textperiodcentered{} glicerina
 \end{frame}
 
 % =====================================================================
-% 6. Uso del modelo
-% Guion: con el modelo y las curvas se arma una tabla de velocidades máximas
-% por fluido. El usuario elige el fluido y el sistema no supera esa velocidad.
+% 4. Identificación de parámetros
+% Guion: parámetros del motor medidos directamente; K y tau del escalón a
+% lazo abierto; R de las curvas de carga; de ahí J y B. El amortiguamiento es
+% casi todo eléctrico.
 % =====================================================================
-\begin{frame}{Uso del modelo: velocidad máxima por fluido}
-  \centering
-  \vspace{0.4em}
-  \begin{tikzpicture}[x=0.0041cm, y=1cm]
-    \fill[rojo!14] (0,0) rectangle (350,0.5);
-    \fill[verde!16] (350,0) rectangle (2000,0.5);
-    \shade[left color=verde!16, right color=rojo!14] (2000,0) rectangle (2250,0.5);
-    \fill[rojo!14] (2250,0) rectangle (3300,0.5);
-    \draw[gris] (0,0) rectangle (3300,0.5);
-    \node[font=\tiny\bfseries, text=rojo] at (175,0.25) {ciego};
-    \node[font=\scriptsize\bfseries, text=verde!70!black] at (1175,0.25) {operación con PI};
-    \node[font=\scriptsize\bfseries, text=rojo] at (2775,0.25) {píldora suelta};
-    \foreach \x in {0,1000,2000,3000} {\draw[gris] (\x,0) -- (\x,-0.07) node[below, font=\tiny, text=gris] {\x};}
-    \node[font=\tiny, text=gris, anchor=west] at (3320,-0.2) {rpm};
-    \node[font=\tiny, anchor=south] at (350,0.52) {$n_{ciego}$};
-    \node[font=\tiny, anchor=south] at (2125,0.52) {$n_{dec}$ (agua)};
-  \end{tikzpicture}
+\begin{frame}{Identificación de parámetros: motor y ensayos}
+  \begin{columns}[T]
+    \begin{column}{0.54\textwidth}
+      \scriptsize
+      \renewcommand{\arraystretch}{1.12}
+      \setlength{\tabcolsep}{4pt}
+      \resizebox{\linewidth}{!}{%
+      \begin{tabular}{@{}lll@{}}
+        \toprule
+        Parámetro & Valor & Ensayo o método \\
+        \midrule
+        \multicolumn{3}{@{}l}{\color{acento}\textit{Motor: medición directa}}\\
+        Pares de polos $p$ & 2 & conteo de polos \\
+        $R_{LL}$ & \SI{4.33}{\ohm} & multímetro, 3 pares de bornes \\
+        $L_{LL}$ & \SI{2.8}{mH} & escalón de tensión, rotor bloqueado \\
+        $\tau_e=L_{LL}/R_{LL}$ & \SI{0.65}{ms} & $f_{el}\approx\SI{250}{Hz}$ (se desprecia) \\
+        $k=k_t$ & \SI{0.016}{V.s/rad} & taladro + osciloscopio, 458 rpm \\
+        \multicolumn{3}{@{}l}{\color{acento}\textit{Planta: ensayos automáticos del ESC}}\\
+        $K$, $\tau$ (agua) & \SI{5900}{rpm}, \SI{0.57}{s} & escalón de $+5$\,\% en $d$, lazo abierto \\
+        $K$, $\tau$ (aire) & \SI{6550}{rpm}, \SI{0.67}{s} & ídem, vaso vacío \\
+        $R$ (motor + L298N) & \SI{5.7}{\ohm} & curvas de carga aire/agua \\
+        $V_0$ & \SI{1.1}{V} & caída del puente (ajuste) \\
+        $J=J_1+J_2$ & \SI{3.4e-5}{kg.m^2} & $J=\tau\,B_t$ \\
+        $B$ aire / agua & \num{0.54e-5} / \num{1.1e-5} & $B=B_t-k^2/R$ [N\,m\,s/rad] \\
+        $J_2$ (píldora) & \SI{1.7e-7}{kg.m^2} & geometría de la barra \\
+        $T_{\max}$ & \SI{2.3}{mN.m} & desenganche en agua, 3900 rpm \\
+        \bottomrule
+      \end{tabular}}
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \begin{tikzpicture}[baseline=(current bounding box.north)]
+        \begin{axis}[estilo, height=3.6cm, xmin=-0.4, xmax=5.8, ymin=980, ymax=1340,
+            xlabel={$t$ [s]}, ylabel={$n$ [rpm]},
+            legend pos=south east, legend style={font=\tiny, draw=none,
+              fill=white, fill opacity=0.85, text opacity=1}]
+          \addplot[only marks, mark=*, mark size=0.6pt, azul!55] table[x=t_s, y=aire] {\datos/escalones.dat};
+          \addlegendentry{aire}
+          \addplot[azul, thick] table[x=t_s, y=aire_ajuste] {\datos/escalones.dat};
+          \addlegendentry{ajuste, $\tau=\SI{0.67}{s}$}
+          \addplot[only marks, mark=*, mark size=0.6pt, acento!60] table[x=t_s, y=agua] {\datos/escalones.dat};
+          \addlegendentry{agua}
+          \addplot[acento!70!black, thick] table[x=t_s, y=agua_ajuste] {\datos/escalones.dat};
+          \addlegendentry{ajuste, $\tau=\SI{0.57}{s}$}
+        \end{axis}
+      \end{tikzpicture}
 
-  \vspace{1.4em}
+      \vspace{0.1em}
+      \footnotesize
+      Planta reducida (acople rígido, $\tau_e\ll\tau$):
+      \vspace{-0.5em}
+      \[
+        \frac{\Delta\Omega}{\Delta D}=\frac{K}{\tau s+1},\qquad
+        B_t=B+\frac{k^2}{R}
+      \]
+      \vspace{-0.6em}
+      \[
+        K=\frac{k\,V_{bus}}{R\,B_t},\qquad \tau=\frac{J}{B_t},\qquad
+        \frac{k^2/R}{B_t}=\frac{k\,K}{V_{bus}}
+      \]
+      \scriptsize
+      \vspace{-0.3em}
+      La fracción eléctrica vale 0,89 en aire y 0,80 en agua: el amortiguamiento
+      es casi todo \textbf{eléctrico}. El líquido apenas cambia la planta y entra
+      como perturbación de par (azúcar al 39\,\%, 5,7 veces más viscosa: $K$ baja
+      sólo 2,5\,\%).
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+% 5. Modelo no lineal
+% Guion: dos inercias unidas por un resorte magnético no lineal. Cuatro
+% estados; el seno del desfase hace no lineal al sistema.
+% =====================================================================
+\begin{frame}{Modelo no lineal: balance de pares y espacio de estados}
+  \newcommand{\apretar}{\setlength{\abovedisplayskip}{3pt}\setlength{\belowdisplayskip}{3pt}%
+    \setlength{\abovedisplayshortskip}{1pt}\setlength{\belowdisplayshortskip}{3pt}}
   \begin{columns}[T]
     \begin{column}{0.46\textwidth}
+      \titulito{Balance de pares (valores de línea)}
+      \scriptsize\apretar
+      Promediado por paso de $60^\circ$; $k_t=k$ por balance de potencia.
+      \begin{align*}
+        L\,\frac{di}{dt} &= d\,V_{bus}-V_0-R\,i-k\,\omega_1 && \text{circuito}\\
+        J_1\,\dot\omega_1 &= k\,i-T_c(\delta)-T_{f1}(\omega_1) && \text{rotor + imán}\\
+        J_2\,\dot\omega_2 &= T_c(\delta)-T_{f2}(\omega_2) && \text{píldora}\\
+        \dot\delta &= \omega_1-\omega_2 && \text{desfase}
+      \end{align*}
+      \titulito{Acople, fricción y carga}
+      \vspace{-0.5em}
+      \begin{align*}
+        T_c &= T_{\max}\sin(N_a\,\delta),\qquad N_a=1\\
+        T_{f1} &= T_{C1}\tanh(\omega_1/\omega_f)+b_1\,\omega_1\\
+        T_{f2} &= \underbrace{T_{C2}\tanh(\omega_2/\omega_f)+b_2\,\omega_2}_{\text{píldora--fondo}}
+          +\underbrace{b_{fl}\,\omega_2+c_{fl}\,\omega_2|\omega_2|}_{\text{fluido}}
+      \end{align*}
+      \tiny
+      $b_{fl}=B_{agua}-B_{aire}=\SI{5.5e-6}{N.m.s/rad}$ y $c_{fl}=0$ (en agua el par
+      crece lineal con $n$); $T_{C1}=0{,}2$ y $T_{C2}=\SI{0.1}{mN.m}$, estimados;
+      $\tanh$ suaviza el signo ($\omega_f=\SI{5}{rad/s}$). Para otro líquido:
+      $T_f=\lambda\,T_{agua}$, con $\lambda=(\rho/\rho_a)^{1-\alpha}(\mu/\mu_a)^{\alpha}$
+      y $\alpha\approx0{,}07$.
+    \end{column}
+    \begin{column}{0.51\textwidth}
+      \titulito{Espacio de estados no lineal}
+      \scriptsize\apretar
+      $x=[\,i\ \ \omega_1\ \ \omega_2\ \ \delta\,]^\mathsf{T}$, $u=d$; el líquido
+      entra como perturbación en $T_{f2}$.
+      \[
+        \dot x=f(x,u)=
+        \begin{bmatrix}
+          \frac{1}{L}\bigl(u\,V_{bus}-V_0-R\,x_1-k\,x_2\bigr)\\[1pt]
+          \frac{1}{J_1}\bigl(k\,x_1-T_{\max}\sin x_4-T_{f1}(x_2)\bigr)\\[1pt]
+          \frac{1}{J_2}\bigl(T_{\max}\sin x_4-T_{f2}(x_3)\bigr)\\[1pt]
+          x_2-x_3
+        \end{bmatrix}
+      \]
+      Salida medida: $y=\hat n=\tfrac{30}{\pi}\,x_2(t-T_d)$, con
+      $T_d=\tfrac32T_{zc}+\tfrac{T_s}{2}$.\par\vspace{0.3em}
+      Equilibrio ($\omega_1=\omega_2=\omega_0$):
+      $\delta^*=\arcsin\bigl(T_{f2}(\omega_0)/T_{\max}\bigr)$, que existe
+      \textbf{sólo si} $T_{f2}<T_{\max}$;\;
+      $i_0=(T_{f1}+T_{f2})/k$;\;
+      $d_0=(R\,i_0+k\,\omega_0+V_0)/V_{bus}$.
+      \[
+        A=\left.\frac{\partial f}{\partial x}\right|_0=
+        \begin{bmatrix}
+          -\frac{R}{L} & -\frac{k}{L} & 0 & 0\\[1pt]
+          \frac{k}{J_1} & -\frac{b_1}{J_1} & 0 & -\frac{K_\delta}{J_1}\\[1pt]
+          0 & 0 & -\frac{B_2}{J_2} & \frac{K_\delta}{J_2}\\[1pt]
+          0 & 1 & -1 & 0
+        \end{bmatrix}
+      \]
+      $B=\partial f/\partial u=[\,V_{bus}/L\ \ 0\ \ 0\ \ 0\,]^\mathsf{T}$.
+      $K_\delta=T_{\max}\cos\delta^*$ es la rigidez del acople: depende del punto
+      de operación y \textbf{se anula a $90^\circ$}. $B_2=b_2+b_{fl}+2c_{fl}\,\omega_0$.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+% 6. No linealidades fuertes
+% Guion: las cuatro del informe. Las dos primeras limitan el rango de
+% operación; la tercera hace asimétrica la respuesta; la cuarta limita la
+% estabilidad a baja velocidad.
+% =====================================================================
+\begin{frame}{No linealidades fuertes}
+  \vspace{0.1em}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \titulito{1. Zona ciega de medición}
+      \begin{minipage}[t]{0.5\linewidth}\vspace{0pt}
+        \begin{tikzpicture}
+          \begin{axis}[mini, xmin=0, xmax=1500, ymin=0, ymax=1.3,
+              xlabel={$n$ [rpm]}, ylabel={FCEM}, xtick={1000}, ytick=\empty,
+              extra x ticks={350}, extra x tick labels={$n_{ciego}$},
+              extra x tick style={tick label style={text=rojo}, grid=none}]
+            \fill[rojo!14] (axis cs:0,0) rectangle (axis cs:350,1.3);
+            \draw[rojo, dashed] (axis cs:0,0.29) -- (axis cs:1500,0.29);
+            \addplot[azul, very thick, domain=0:1500, samples=2] {0.000827*x};
+          \end{axis}
+        \end{tikzpicture}
+      \end{minipage}\hfill
+      \begin{minipage}[t]{0.48\linewidth}\vspace{2pt}\scriptsize
+        $e=k\,\omega_1$: bajo $n_{ciego}\approx$ 300--400 rpm la FCEM no supera el
+        umbral del comparador y no hay cruces. Arranque SPWM a lazo abierto; el
+        PI cierra recién por encima.
+      \end{minipage}
+
+      \vspace{0.5em}
+      \titulito{3. Actuación saturada y unipolar}
+      \begin{minipage}[t]{0.5\linewidth}\vspace{0pt}
+        \begin{tikzpicture}
+          \begin{axis}[mini, ybar, bar width=6pt, ymin=0, ymax=1150,
+              symbolic x coords={aire,agua}, xtick=data, enlarge x limits=0.5,
+              ylabel={$\tau$ [ms]}, ytick={0,500,1000},
+              legend style={font=\tiny, draw=none, at={(0.5,1.0)}, anchor=south,
+                legend columns=2, fill=none}]
+            \addplot[fill=azul!70, draw=none] coordinates {(aire,671) (agua,566)};
+            \addplot[fill=rojo!70, draw=none] coordinates {(aire,934) (agua,828)};
+            \legend{subida, bajada}
+          \end{axis}
+        \end{tikzpicture}
+      \end{minipage}\hfill
+      \begin{minipage}[t]{0.48\linewidth}\vspace{2pt}\scriptsize
+        $d\in[0{,}05;\,1]$ satura el PI (anti-windup). El L298N con PWM unipolar
+        no impone frenado: al bajar $d$ la velocidad cae sólo por carga y
+        rozamiento, con $\tau$ 1,4--1,5 veces mayor.
+      \end{minipage}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \titulito{2. Acople de par limitado}
+      \begin{minipage}[t]{0.5\linewidth}\vspace{0pt}
+        \begin{tikzpicture}
+          \begin{axis}[mini, xmin=0, xmax=180, ymin=0, ymax=2.75,
+              xtick={0,90,180}, xticklabels={$0$,$90^\circ$,$180^\circ$},
+              ytick={2.3}, yticklabels={$T_{\max}$}, xlabel={$\delta$}, ylabel={$T_c$}]
+            \addplot[azul, very thick, domain=0:90, samples=40] {2.3*sin(x)};
+            \addplot[rojo, very thick, domain=90:180, samples=40] {2.3*sin(x)};
+            \draw[acento, dashed] (axis cs:0,1.15) -- (axis cs:180,1.15);
+            \node[circle, fill=acento, inner sep=1.2pt] at (axis cs:30,1.15) {};
+            \node[circle, draw=rojo, fill=white, inner sep=1.2pt] at (axis cs:150,1.15) {};
+          \end{axis}
+        \end{tikzpicture}
+      \end{minipage}\hfill
+      \begin{minipage}[t]{0.48\linewidth}\vspace{2pt}\scriptsize
+        $T_c=T_{\max}\sin\delta$ está acotado: si $T_{f2}>T_{\max}$ no hay
+        equilibrio y la píldora patina. La rigidez $T_{\max}\cos\delta^*$ se anula
+        a $90^\circ$. El lazo mide sólo $\omega_1$ y no ve el desenganche.
+      \end{minipage}
+
+      \vspace{0.5em}
+      \titulito{4. Retardo de medición variable}
+      \begin{minipage}[t]{0.5\linewidth}\vspace{0pt}
+        \begin{tikzpicture}
+          \begin{axis}[mini, xmin=300, xmax=3000, ymin=0, ymax=70,
+              xlabel={$n$ [rpm]}, ylabel={$T_d$ [ms]}, xtick={1000,2000,3000},
+              ytick={0,25,50}]
+            \addplot[azul, very thick, domain=350:3000, samples=80] {22500/x + 1};
+            \node[circle, fill=rojo, inner sep=1.2pt] at (axis cs:400,57.25) {};
+            \node[circle, fill=acento, inner sep=1.2pt] at (axis cs:1000,23.5) {};
+          \end{axis}
+        \end{tikzpicture}
+      \end{minipage}\hfill
+      \begin{minipage}[t]{0.48\linewidth}\vspace{2pt}\scriptsize
+        $T_d=\tfrac32T_{zc}+\tfrac{T_s}{2}\propto 1/n$: \SI{23.5}{ms} a 1000 rpm y
+        \SI{57}{ms} a 400 rpm. El margen de fase del PI cae de $69^\circ$ a
+        $53^\circ$ al bajar la velocidad.
+      \end{minipage}
+    \end{column}
+  \end{columns}
+
+  \vspace{0.5em}
+  {\color{grisclaro}\hrule height 0.6pt}
+  \vspace{0.35em}
+  \scriptsize
+  \textbf{\color{azul}Otras:} fricción seca (Coulomb) y caída $V_0$ del puente,
+  constantes que desaparecen en pequeña señal; arrastre del fluido no lineal en
+  $\rho$ y $\mu$, que se escala con $\lambda$.
+\end{frame}
+
+% =====================================================================
+% 7. Desenganche en rampa: barrido de inercia
+% Guion: en el banco la píldora se suelta a 1200 rpm/s. Con la inercia
+% geométrica el modelo nunca la suelta: hace falta la inercia del líquido
+% arrastrado. 20 a 24 veces J2 reproducen los tres casos.
+% =====================================================================
+\begin{frame}{Desenganche durante una rampa: barrido de inercia en Simulink}
+  \begin{columns}[T]
+    \begin{column}{0.44\textwidth}
+      \scriptsize
+      \titulito{Banco: 300 cm\textsuperscript{3} de agua, 1000 $\to$ 2800 rpm}
+      400 y 800 rpm/s: acoplada. 1200 rpm/s: \textcolor{rojo}{se suelta}, aunque
+      el motor llega a la consigna.
+
+      \vspace{0.45em}
+      \titulito{Hipótesis: inercia efectiva de la píldora}
+      $T_{\max}\sin\delta\simeq T_{f2}(\omega_2)+J_{2,ef}\,\alpha$, con
+      $\alpha=\tfrac{\pi}{30}\tfrac{dn_1}{dt}$. Con $J_2$ geométrica el término
+      inercial es de sólo \SI{0.021}{mN.m}; a 2800 rpm quedan
+      $T_{\max}-T_{f2}\approx\SI{0.28}{mN.m}$. Se barrió $J_{2,ef}=f\,J_2$ en lazo
+      cerrado, con $b_{fl}$ medido.
+
+      \vspace{0.45em}
       \centering
-      \small
-      \begin{tabular}{lcc}
+      \renewcommand{\arraystretch}{0.95}
+      \setlength{\tabcolsep}{4.5pt}
+      \begin{tabular}{@{}lccc@{}}
         \toprule
-        Fluido & $n_{dec}$ [rpm] & $n_{\max}$ [rpm] \\
+        & 400 & 800 & 1200 rpm/s \\
         \midrule
-        Agua & $\approx 2000$ & $m\cdot n_{dec}$ \\
-        Glicerina & a medir & -- \\
+        Banco & acoplada & acoplada & \textcolor{rojo}{suelta} \\
+        \midrule
+        $J_2$ & $61{,}8^\circ$ & $62{,}3^\circ$ & $62{,}9^\circ$ \\
+        $18J_2$ & $68{,}0^\circ$ & $77{,}5^\circ$ & $97{,}5^\circ$ \\
+        $20J_2$ & $69{,}0^\circ$ & $80{,}8^\circ$ & \textcolor{rojo}{1,76 s} \\
+        $\mathbf{22J_2}$ & $\mathbf{70{,}0^\circ}$ & $\mathbf{84{,}9^\circ}$ & \textcolor{rojo}{\textbf{1,68 s}} \\
+        $24J_2$ & $71{,}1^\circ$ & $90{,}2^\circ$ & \textcolor{rojo}{1,64 s} \\
+        $30J_2$ & $74{,}6^\circ$ & \textcolor{rojo}{2,48 s} & \textcolor{rojo}{1,51 s} \\
         \bottomrule
       \end{tabular}
+
+      \vspace{0.15em}
+      {\tiny\color{gris} Grados: desfase máximo acoplada. Segundos: primera vuelta
+      perdida desde el inicio de la rampa.}
     \end{column}
-    \begin{column}{0.46\textwidth}
-      \small
-      \begin{itemize}\setlength{\itemsep}{0.5em}
-        \item $m < 1$: margen según la repetibilidad
-        \item Rampa máxima por fluido
-        \item El PI se diseña para $n_{ciego} < n < n_{dec}$
-      \end{itemize}
+    \begin{column}{0.53\textwidth}
+      \begin{tikzpicture}[baseline=(current bounding box.north)]
+        \begin{axis}[estilo, height=2.85cm, xmin=0, xmax=6, ymin=0, ymax=180,
+            ytick={0,90,180}, xlabel={$t$ desde el inicio de la rampa [s]},
+            ylabel={$\delta$ [$^\circ$]},
+            title={\scriptsize Simulink con $22J_2$: desfase imán--píldora},
+            title style={yshift=-6pt},
+            legend style={font=\tiny, draw=none, fill=white, fill opacity=0.85,
+              text opacity=1, legend columns=3, at={(0.99,0.99)}, anchor=north east},
+            unbounded coords=jump, filter discard warning=false]
+          \addplot[gris, densely dotted, thick, forget plot] coordinates {(0,90) (6,90)};
+          \addplot[azul, thick] table[x=t_s, y=d400] {\datos/rampas.dat};
+          \addlegendentry{400}
+          \addplot[acento, thick, dashed] table[x=t_s, y=d800] {\datos/rampas.dat};
+          \addlegendentry{800}
+          \addplot[rojo, thick, restrict y to domain=0:400] table[x=t_s, y=d1200] {\datos/rampas.dat};
+          \addlegendentry{1200 rpm/s}
+          \node[font=\tiny, text=gris, anchor=south west] at (axis cs:0.05,90) {par máximo};
+        \end{axis}
+      \end{tikzpicture}
+
+      \begin{tikzpicture}
+        \begin{axis}[estilo, height=2.85cm, xmin=0, xmax=3, ymin=0, ymax=3200,
+            ytick={0,1000,2000,2800}, xlabel={$t$ [s]}, ylabel={$n$ [rpm]},
+            title={\scriptsize 1200 rpm/s: el PI sostiene el rotor y la píldora se frena},
+            title style={yshift=-6pt},
+            legend style={font=\tiny, draw=none, fill=white, fill opacity=0.85,
+              text opacity=1, at={(0.02,0.97)}, anchor=north west},
+            unbounded coords=jump, filter discard warning=false]
+          \addplot[azul, thick] table[x=t_s, y=rotor1200] {\datos/rampas.dat};
+          \addlegendentry{rotor}
+          \addplot[rojo, thick, dashed] table[x=t_s, y=barra1200] {\datos/rampas.dat};
+          \addlegendentry{píldora}
+          \draw[gris, densely dotted] (axis cs:1.6835,0) -- (axis cs:1.6835,3200);
+          \node[font=\tiny, text=gris, anchor=east] at (axis cs:1.64,550) {vuelta perdida, 1,68 s};
+        \end{axis}
+      \end{tikzpicture}
+
+      \vspace{0.1em}
+      \scriptsize
+      De 20 a $24\,J_2$ reproducen el banco: se adopta
+      $22J_2=\SI{3.74e-6}{kg.m^2}$ (líquido arrastrado). No sirve para sintonizar:
+      el escalón da $t_{63}=\SI{674}{ms}$ (banco: \SI{600}{ms}) y la resonancia del
+      acople bajaría de 19 a \SI{3.9}{Hz}.
     \end{column}
   \end{columns}
 \end{frame}
