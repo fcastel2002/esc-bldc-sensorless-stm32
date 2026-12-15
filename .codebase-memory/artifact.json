@@ -1,11 +1,11 @@
 {
     "schema_version": 2,
-    "commit": "e9ce866413cb10df7b05b3fc0f4cad684c26cb24",
-    "indexed_at": "2026-08-08T13:41:28Z",
-    "project": "D-06.-Proyectos-esc-bldc-stm32",
-    "nodes": 25130,
-    "edges": 31679,
-    "original_size": 41615360,
-    "compressed_size": 5384129,
+    "commit": "239333902226bf5f66d374483347c32e8b43ce0e",
+    "indexed_at": "2026-12-14T21:58:15Z",
+    "project": "D-03.Repositorios-esc-bldc-sensorless-stm32",
+    "nodes": 28006,
+    "edges": 40241,
+    "original_size": 57475072,
+    "compressed_size": 7245496,
     "compression_level": 3
 }

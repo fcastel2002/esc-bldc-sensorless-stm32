@@ -2,7 +2,7 @@
 
 **La pregunta del ensayo** es por qué el motor llega a 2800 rpm en las tres rampas y la cápsula sólo lo sigue en dos. Para estudiarlo, [la función de MATLAB](desenganche_rampas.m) prepara las entradas, ejecuta [el modelo de Simulink](modelado_agitador.mdl) y analiza sus señales. Las ecuaciones del motor, el PI, el sensor y el acople están en el diagrama.
 
-La comparación habitual hace ocho corridas. Para reproducir el barrido de la [tabla 7 del informe](../tf_control_y_sistemas/informe/informe_v2.pdf#page=15), pedí la tercera salida. Así se ejecutan las 18 rampas y los dos escalones.
+La comparación habitual hace ocho corridas. Para reproducir el barrido de la [tabla 6 del informe](../tf_control_y_sistemas/informe/informe_defensa.pdf#page=13), pedí la tercera salida. Así se ejecutan las 18 rampas y los dos escalones.
 
 | Ensayo | Qué se impone | Qué se compara | Corridas |
 |---|---|---|---|

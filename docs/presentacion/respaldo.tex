@@ -1,0 +1,292 @@
+% Desde docs/presentacion, compilar dos veces con pdflatex respaldo.tex.
+% Regenerar par_rampas.dat con par_rampas.py y cargas_40mm.dat con
+% ../../tf_control_y_sistemas/informe/datos/predecir_desenganche.py --exportar.
+\documentclass[aspectratio=169,10pt,t]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands]{babel}
+\usepackage{lmodern,pgfplots,booktabs}
+\pgfplotsset{compat=1.18}
+\definecolor{azul}{HTML}{1F3A5F}
+\definecolor{acento}{HTML}{0F7C80}
+\definecolor{rojo}{HTML}{B23A48}
+\definecolor{gris}{HTML}{526072}
+\definecolor{oro}{HTML}{A3600F}
+\newcommand{\datos}{../../tf_control_y_sistemas/informe/datos}
+\newcommand{\rp}{datos/par_rampas.dat}
+\newcommand{\fluidos}{\datos/cargas_40mm.dat}
+\setbeamertemplate{navigation symbols}{}
+\setbeamersize{text margin left=0.75cm,text margin right=0.75cm}
+\setbeamercolor{structure}{fg=azul}
+\setbeamercolor{normal text}{fg=black!85}
+\setbeamerfont{frametitle}{series=\bfseries,size=\large}
+\setbeamertemplate{frametitle}{\vspace*{.30cm}{\color{azul}\insertframetitle\par}
+  \nointerlineskip\vspace{4pt}\hbox{\color{acento}\rule{1.6cm}{1.5pt}}\vspace{.10cm}}
+\setbeamertemplate{footline}{\hspace{.75cm}{\color{gris}\tiny Francisco Castel
+  \textperiodcentered{} Control y Sistemas \textperiodcentered{} Agitador magnético BLDC sensorless}
+  \hfill{\color{gris}\tiny Anexo \insertframenumber/\inserttotalframenumber}\hspace{.75cm}\vspace{.28cm}}
+\newcommand{\tema}[1]{\par{\bfseries\color{azul}#1}\par\smallskip}
+\newcommand{\bajada}[1]{{\small\color{gris}#1\par}\vspace{.35cm}}
+\pgfplotsset{graf/.style={width=\linewidth,height=5.45cm,axis lines=left,
+  tick label style={font=\scriptsize},label style={font=\scriptsize},
+  grid=major,grid style={gris!15},axis line style={gris!70},tick style={gris!70},
+  legend style={font=\scriptsize,draw=none,fill=white,legend cell align=left},
+  unbounded coords=jump,filter discard warning=false,
+  /pgf/number format/.cd,use comma,1000 sep={}}}
+\begin{document}
+\begin{frame}{El par magnético alcanza su máximo antes de perder una vuelta}
+\bajada{Simulación en agua con $22J_2$. La consigna sube de 1000 a 2800 rpm a razón de 1200 rpm/s.}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{.65\linewidth}
+\begin{tikzpicture}
+\begin{axis}[graf,width=.98\linewidth,xmin=1.30,xmax=1.70,ymin=-2.6,ymax=2.75,
+  xtick={1.3,1.4,1.5,1.6,1.7},ytick={-2.3,-1,0,1,2.3},
+  xlabel={Tiempo desde el inicio de la rampa [s]},ylabel={Par sobre la cápsula [mN$\cdot$m]}]
+\addplot[gris,dashed] coordinates {(1.3,0)(1.7,0)};
+\addplot[gris,densely dotted,thick] coordinates {(1.5,-2.6)(1.5,2.75)};
+\addplot[rojo,very thick] table[x=t_s,y=T1200] {\rp};
+\addplot[only marks,mark=*,mark size=2.2pt,acento] coordinates {(1.4285,2.3)(1.6835,0.780)};
+\node[font=\scriptsize,acento,anchor=north] at (axis cs:1.425,2.15){$90^\circ$};
+\node[font=\scriptsize,gris,anchor=east] at (axis cs:1.5,-1.65){Fin de rampa};
+\node[font=\scriptsize,acento,anchor=east,align=right] at (axis cs:1.681,1.77){Vuelta\\perdida};
+\end{axis}
+\end{tikzpicture}
+\end{column}
+\begin{column}{.32\linewidth}
+\small
+\tema{$T_c=2{,}30\,\sin\delta$ mN$\cdot$m}
+El par se calcula a partir del desfase simulado entre el imán y la cápsula.
+\medskip
+\tema{1,43 s}
+El par llega al máximo. Al aumentar el desfase, el par cae y cambia de signo al pasar los $180^\circ$.
+\medskip
+\tema{1,68 s}
+El rotor gana una vuelta respecto de la cápsula. La consigna llegó a 2800 rpm a los 1,50 s.
+\end{column}
+\end{columns}
+\note{Los instantes de Simulink son 1,4285 y 1,6835 s. El banco confirmó la pérdida, sin medir el instante. La tabla de la curva tiene un paso de 10 ms. Ver la guía de desenganche y rampas.}
+\end{frame}
+
+\begin{frame}{La rampa de 800 rpm/s casi agota el par disponible}
+\bajada{Par magnético simulado en agua con $22J_2$. Las tres rampas parten de 1000 rpm y terminan en 2800 rpm.}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{.65\linewidth}
+\begin{tikzpicture}
+\begin{axis}[graf,xmin=0,xmax=6,ymin=.6,ymax=2.52,
+ xtick={0,...,6},ytick={.8,1.2,1.6,2,2.3},xlabel={Tiempo desde el inicio de la rampa [s]},
+ ylabel={Par magnético [mN$\cdot$m]},legend pos=south east]
+\addplot[gris,dashed,forget plot] coordinates {(0,2.3)(6,2.3)};
+\node[font=\scriptsize,gris,anchor=south east] at (axis cs:6,2.3){Máximo del acople};
+\addplot[azul,very thick] table[x=t_s,y=T400] {\rp};
+\addlegendentry{400 rpm/s}
+\addplot[acento,very thick] table[x=t_s,y=T800] {\rp};
+\addlegendentry{800 rpm/s}
+\addplot[rojo,very thick,restrict x to domain=0:1.5] table[x=t_s,y=T1200] {\rp};
+\addlegendentry{1200 rpm/s hasta 1,50 s}
+\end{axis}
+\end{tikzpicture}
+\end{column}
+\begin{column}{.32\linewidth}
+\small
+\tema{Picos de par simulado}
+\begin{tabular}{@{}rrr@{}}
+\toprule
+rpm/s & mN$\cdot$m & $\delta$ al pico\\
+\midrule
+400 & 2,16 & $70{,}0^\circ$\\
+800 & 2,29 & $84{,}9^\circ$\\
+1200 & 2,30 & $90{,}0^\circ$\\
+\bottomrule
+\end{tabular}
+\bigskip
+\tema{Resultado en el banco}
+La cápsula siguió al rotor a 400 y 800 rpm/s. Solo perdió el sincronismo en la subida más rápida.
+\end{column}
+\end{columns}
+\note{Con 18 veces la inercia geométrica, la simulación a 1200 rpm/s llegó a 97,5 grados y se recuperó. El criterio es perder una vuelta relativa, no superar 90 grados. Fuente del gráfico y del barrido de inercias en la sección de rampas del informe.}
+\end{frame}
+
+\begin{frame}{¿Por qué se eligió un PI para regular la velocidad?}
+\bajada{Tres ensayos en agua a 800 rpm/s con $K_p=1{,}5$, $K_i=5$ s$^{-1}$ y $T_s=2$ ms.}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{.63\linewidth}
+\begin{tikzpicture}
+\begin{axis}[graf,xmin=-.2,xmax=1.8,ymin=975,ymax=1300,
+ xtick={0,.4,.8,1.2,1.6},ytick={1000,1100,1200,1250,1300},
+ xlabel={Tiempo alineado con la simulación [s]},ylabel={Velocidad del rotor [rpm]},
+ legend pos=south east]
+\addplot[gris,dashed,thick] coordinates {(-.2,1000)(0,1000)(.3125,1250)(1.8,1250)};
+\addlegendentry{Consigna}
+\addplot[azul,very thick] table[x=t_s,y=n] {\datos/lazo_modelo.dat};
+\addlegendentry{Simulink}
+\addplot[acento,only marks,mark=*,mark size=1.6pt] table[x=t_s,y=n] {\datos/lazo_banco.dat};
+\addlegendentry{Banco}
+\end{axis}
+\end{tikzpicture}
+\end{column}
+\begin{column}{.34\linewidth}
+\small
+\tema{Acción integral}
+Compensa una carga constante sin error final si el lazo es estable y queda margen de actuación.
+\medskip
+\tema{Acción derivativa}
+A 1000 rpm hay una lectura cada 15 ms. Derivar sin filtrar amplificaría los saltos.
+\medskip
+\tema{Resultado del PI}
+Sobrepaso del 6\,\% y establecimiento en 0,9 a 1,2 s frente al objetivo de 1 s.
+\end{column}
+\end{columns}
+\note{El PI ajusta los dos coeficientes del modelo ideal de segundo orden en lazo cerrado. La integral mantiene el nuevo duty sin error ante carga constante si hay margen. El margen de fase nominal calculado es 69 grados a 1000 rpm. No hubo comparación experimental con un PID. La simulación usa 266 cm cúbicos. Ver la sintonía y la validación en lazo cerrado del informe.}
+\end{frame}
+
+\begin{frame}{La glicerina exige más par en el rango ensayado}
+\bajada{Barridos a 40 mm de altura. El cálculo usa el ciclo de trabajo, la tensión de bus y las rpm.}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{.63\linewidth}
+\begin{tikzpicture}
+\begin{axis}[graf,xmin=970,xmax=2090,ymin=.2,ymax=1.85,
+ xtick={1000,1200,1400,1600,1800,2050},ytick={.4,.8,1.2,1.6},
+ xlabel={Consigna [rpm]},ylabel={Par estimado del fluido [mN$\cdot$m]},legend pos=north west]
+\addplot[acento,very thick,mark=*,mark size=1.5pt] table[x=rpm,y=T_glicerina] {\fluidos};
+\addlegendentry{Glicerina}
+\addplot[oro,very thick,mark=triangle*,mark size=2pt] table[x=rpm,y=T_azucar] {\fluidos};
+\addlegendentry{Azúcar}
+\addplot[azul,very thick,mark=square*,mark size=1.4pt] table[x=rpm,y=T_agua] {\fluidos};
+\addlegendentry{Agua}
+\end{axis}
+\end{tikzpicture}
+\end{column}
+\begin{column}{.34\linewidth}
+\small
+\tema{Último punto a 2050 rpm}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+& $I_{bus}$ & $\widehat T_f$\\
+& mA & mN$\cdot$m\\
+\midrule
+Glicerina & 126,4 & 1,64\\
+Azúcar & 119,8 & 1,42\\
+Agua & 108,0 & 1,00\\
+\bottomrule
+\end{tabular}
+\medskip
+\tema{Primeros barridos}
+Las tres curvas terminan a 2050 rpm. Un segundo ensayo con glicerina al 60\,\% en masa extendió la subida hasta 3050 rpm.
+\end{column}
+\end{columns}
+\note{La corriente del bus no es la de fase. La estimación usa k/R por la diferencia entre d por Vbus, la FCEM y las pérdidas en aire. Comparar cargas supone que las pérdidas se mantienen. Ver los tres barridos de 40 mm y la estimación del par de acople en el apartado de parámetros físicos.}
+\end{frame}
+\begin{frame}{La corriente cae un 34\,\% al pasar de 2900 a 3000 rpm}
+\bajada{Glicerina al 60\,\% en masa y 40 mm de altura. El rotor mantiene la velocidad al perder carga.}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{.64\linewidth}
+\begin{tikzpicture}
+\begin{axis}[graf,xmin=1950,xmax=3150,ymin=95,ymax=177,
+ xtick={2000,2200,2400,2600,2800,3000},ytick={100,120,140,160},
+ xlabel={Consigna [rpm]},ylabel={Corriente de bus [mA]}]
+\addplot[draw=none,fill=oro!15] coordinates {(2900,95)(2900,177)(3000,177)(3000,95)} \closedcycle;
+\addplot[rojo,dashed,thick] coordinates {(3058,95)(3058,177)};
+\addplot[azul,very thick,mark=*,mark size=1.8pt,restrict x to domain=2000:3050]
+ table[col sep=comma,x=reference_rpm,y=bus_ma]
+ {../../simulacion_agitador/curvas_experimentales/curva-glicerina-60-40mm-desenganche.csv};
+\node[font=\scriptsize,azul,anchor=south east] at (axis cs:2900,161){160,8};
+\node[font=\scriptsize,azul,anchor=east] at (axis cs:2990,106.4){106,4};
+\node[font=\scriptsize,rojo,anchor=east] at (axis cs:3058,172){Predicción de 3058 rpm};
+\end{axis}
+\end{tikzpicture}
+\end{column}
+\begin{column}{.33\linewidth}
+\small
+\tema{Indicio de desenganche}
+El duty baja del 59,06 al 55,52\,\%. A 3000 rpm de consigna, el rotor gira a 3007 rpm.
+\medskip
+\tema{Predicción previa}
+El modelo de agua y azúcar dio 3058 rpm sin usar la curva de glicerina. Quedó 58 rpm por encima del primer escalón con carga reducida.
+\end{column}
+\end{columns}
+\note{La franja marca el paso entre consignas. El CSV solo registra la velocidad del rotor. Los 20 grados Celsius son la referencia de las propiedades, no una temperatura medida. Las otras extrapolaciones daban 2619 y 2756 rpm.}
+\end{frame}
+\begin{frame}{Con menos agua, la corriente bajó y la cápsula se soltó antes}
+\bajada{Con 40 mm de agua hay unos 189 mL en el vaso. La franja marca el desacople observado.}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{.65\linewidth}
+\begin{tikzpicture}
+\begin{axis}[graf,xmin=900,xmax=4200,ymin=80,ymax=183,
+ xtick={1000,1500,2000,2500,3000,3500,4000},ytick={80,100,120,140,160,180},
+ xlabel={Consigna [rpm]},ylabel={Corriente de bus [mA]},legend pos=north west]
+\addplot[draw=none,fill=rojo!15,forget plot] coordinates
+ {(3700,80)(3700,183)(3800,183)(3800,80)} \closedcycle;
+\addplot[oro,thick,mark=square*,mark size=1.35pt]
+ table[col sep=comma,x=reference_rpm,y=bus_ma]
+ {../../simulacion_agitador/curvas_experimentales/curva-agua-266-cm3-escalera.csv};
+\addlegendentry{Agua, 266 mL}
+\addplot[azul,very thick,mark=*,mark size=1.1pt]
+ table[col sep=comma,x=reference_rpm,y=bus_ma]
+ {../../simulacion_agitador/curvas_experimentales/curva-agua-40mm-desenganche.csv};
+\addlegendentry{Agua, 189 mL}
+\node[font=\scriptsize,rojo,anchor=east] at (axis cs:3650,177){3700 a 3800 rpm};
+\node[font=\scriptsize,azul,anchor=north east] at (axis cs:3790,117){118,2 mA};
+\end{axis}
+\end{tikzpicture}
+\end{column}
+\begin{column}{.32\linewidth}
+\small
+\tema{Observación en el banco}
+La corriente cayó de 155,6 a 118,2 mA ($-24$\,\%). El rotor pasó de 3700 a 3810 rpm.
+\medskip
+\tema{Predicciones previas}
+La referencia fija daba 3900 rpm. La extrapolación por volumen daba 4092 rpm. Ambas superaron el intervalo observado.
+\end{column}
+\end{columns}
+\note{El ensayo de 266 mL usó escalones de 250 rpm y el de 189 mL, de 100 rpm. La corriente de bus fue menor en las 28 consignas de 1000 a 3700 rpm al interpolar la curva de 266 mL. Esto no identifica por sí solo el efecto causal del volumen.}
+\end{frame}
+\begin{frame}{Tras el desenganche, la cápsula oscila y avanza lentamente}
+\bajada{Simulación con $22J_2$. Tras la rampa de 1200 rpm/s, el rotor se mantiene a 2800 rpm.}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{.485\linewidth}
+\tema{Velocidad de la cápsula}
+\begin{tikzpicture}
+\begin{axis}[graf,height=4.45cm,xmin=0,xmax=150,ymin=-25,ymax=25,
+xtick={0,30,60,90,120,150},ytick={-20,0,20},
+xlabel={Tiempo desde $t=5$ s [ms]},ylabel={Velocidad [rpm]}]
+\addplot[gris,dashed] coordinates {(0,0) (150,0)};
+\addplot[acento,thick,no marks] table[x=t,y=y] {datos/capsula_velocidad.dat};
+\end{axis}
+\end{tikzpicture}
+
+\small La velocidad alterna entre $-20$ y $+20$ rpm. Cada oscilación dura unos 21,4 ms.
+\end{column}
+\begin{column}{.485\linewidth}
+\tema{Avance entre ciclos completos}
+\begin{tikzpicture}
+\begin{axis}[graf,height=4.45cm,xmin=5,xmax=9.5,ymin=0,ymax=2.1,
+xtick={5,6,7,8,9},ytick={0,0.5,1,1.5,2},
+xlabel={Tiempo desde el inicio de la rampa [s]},ylabel={Avance acumulado [$^\circ$]}]
+\addplot[oro,thick,no marks] table[x=t,y=y] {datos/capsula_avance.dat};
+\end{axis}
+\end{tikzpicture}
+
+\small Al comparar la posición al inicio de cada giro hacia adelante, se acumulan $1{,}92^\circ$ en 209 ciclos.
+\end{column}
+\end{columns}
+\medskip
+{\small\color{azul}El avance medio es de 0,072 rpm en el modelo. El banco sólo mide la velocidad del rotor.}
+\note{La posición se obtiene integrando la velocidad de la cápsula. Se comparan los cruces de velocidad de negativa a positiva. La deriva es muy pequeña y puede depender de la ley de rozamiento cerca de velocidad cero.}
+\end{frame}
+\begin{frame}{El STM32 calcula el PI en punto fijo cada 2 ms}
+\bajada{El Cortex-M3 del STM32F103 carece de unidad de punto flotante. El firmware convierte las ganancias al configurar el PI y usa aritmética entera en cada interrupción de control.}
+\tema{Representación de las ganancias}
+{\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lllr@{}}
+\toprule
+Coeficiente & Valor de diseño & Formato & Entero almacenado \\
+\midrule
+Proporcional $K_p$ & $1{,}5$ & Q16.16 & $1{,}5\cdot 2^{16}=98\,304$ \\
+Integral $K_i T_s/2$ & $0{,}005$ & Q30 & $5\,368\,710$ \\
+\bottomrule
+\end{tabular*}\par}
+\medskip
+\tema{Integración trapezoidal con $K_i=5~\mathrm{s}^{-1}$}
+{\small El coeficiente integral usa 30 bits fraccionarios para conservar precisión. El producto intermedio ocupa 64 bits. Antes de sumarlo al acumulador, el PI desplaza el resultado 14 bits a la derecha para pasar de 30 a 16 bits fraccionarios.\par}
+\note{Las ganancias se guardan como float. La acción proporcional y el acumulador comparten la escala Q16.16. El anti-windup limita la integral al intervalo $[100-P_j,2000-P_j]$.}
+\end{frame}
+\end{document}

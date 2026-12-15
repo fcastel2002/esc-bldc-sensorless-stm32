@@ -1,4 +1,13 @@
-function [res, escalon, barrido] = desenganche_rampas(archivo)
+function [res, escalon, barrido] = desenganche_rampas(archivo, duracionFinal)
+% s = desenganche_rampas([],8) simula solo 1200 rpm/s con 22 J2
+% y mantiene 2800 rpm durante 8 s para estudiar la barra libre.
+detalle = nargin == 2;
+if detalle
+    validateattributes(duracionFinal,{'numeric'},{'scalar','real','finite','positive'})
+    assert(isempty(archivo) && nargout<=1,'Usar s = desenganche_rampas([],8)')
+else
+    duracionFinal = 1.5;
+end
 % DESENGANCHE_RAMPAS  Modelo no lineal con J2 geometrica y efectiva.
 % Desde simulacion_agitador, regenerar los datos del informe con
 % matlab -batch "desenganche_rampas('../tf_control_y_sistemas/informe/datos/rampas.dat')"
@@ -16,7 +25,10 @@ b_exp = par('db_fl'); % B_agua - B_aire, medidos con 266 cm3 y en aire.
 dt = par('dt_c');
 rampas = [400 800 1200];
 factores = [22 1];
-if nargout >= 3
+if detalle
+    rampas = 1200;
+    factores = 22;
+elseif nargout >= 3
     factores = [factores 18 20 24 30];
 end
 set_param([mec '/Integrator'],'InitialCondition','w_0')
@@ -54,7 +66,7 @@ for i = 1:numel(factores)
         carga,'Before',num2str(b_exp,17),carga,'After',num2str(b_exp,17));
     for j = 1:numel(rampas)
         a = rampas(j);
-        tf = t0+1800/a+1.5;
+        tf = t0+1800/a+duracionFinal;
         t = (0:dt:tf)';
         entrada = [t 1000+min(1800,a*max(0,t-t0))];
         % Aproximar el duty de equilibrio hasta que el sensor acumule dos periodos.
@@ -84,6 +96,10 @@ for i = 1:numel(factores)
         s.rampa = a;
         barrido(i,j) = s; %#ok<AGROW>
     end
+end
+if detalle
+    res = barrido;
+    return
 end
 res = barrido(1:2,:);
 

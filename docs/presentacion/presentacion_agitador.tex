@@ -68,7 +68,7 @@
     grid=major, grid style={grisclaro},
     /pgf/number format/.cd, use comma, 1000 sep={},
   },
-  mini/.style={estilo, width=3.75cm, height=2.75cm,
+  mini/.style={estilo, width=3.53cm, height=2.75cm,
     tick label style={font=\tiny}, label style={font=\tiny},
     xlabel style={yshift=3pt}, ylabel style={yshift=-3pt}},
 }
@@ -181,7 +181,8 @@
       \centering
       \resizebox{\linewidth}{!}{%
       \begin{circuitikz}[font=\scriptsize]
-        \node[op amp, noinv input up] (cmp) at (4.55,1.95) {};
+        \ctikzset{amplifiers/scale=1.05, tripoles/op amp/input height=0.42}
+        \node[op amp, noinv input up, amp symbol font={\tiny\boldmath}] (cmp) at (4.55,1.95) {};
         \coordinate (A) at (1.6,2.6);
         \coordinate (P) at ($(cmp.+)+(-0.45,0)$);
         \draw (0,2.6) node[left]{$v_U$} to[short, o-] (0.25,2.6) to[R, l=$R_1$] (1.35,2.6) to[short, -*] (A);
@@ -195,12 +196,12 @@
         \draw (O2) to[R, l_=$R_h$] (P |- O2) -- (P |- A);
         \draw (O1) to[short, -*] ++(0.55,0) coordinate (O3) to[short, -o] ++(0.6,0) node[right]{ZC$_U$};
         \draw (O3) to[R, l_=$R_{pu}$] ++(0,1.05) node[vcc]{\SI{3.3}{V}};
-        \node[font=\tiny] at ($(cmp.center)+(0,-0.62)$) {LM339 ($\times 3$)};
+        \node[font=\tiny, below] at (cmp.south) {LM339 ($\times 3$)};
       \end{circuitikz}}
 
-      \vspace{0.3em}
+      \vspace{0.1em}
       \raggedright\scriptsize
-      \begin{itemize}\setlength{\itemsep}{0.25em}
+      \begin{itemize}\setlength{\itemsep}{0.2em}
         \item $R_{1\ldots6}=\SI{10}{k\ohm}$, $C_{1\ldots3}=\SI{47}{nF}$, $R_h=\SI{100}{k\ohm}$
           (histéresis); $R_{pu}$: pull-up interno del STM32.
         \item $R_{4\ldots6}$ arman el \textbf{neutro virtual}
@@ -269,24 +270,43 @@
       $v=d\,V_{bus}-V_0$, FCEM $k\,\omega_1$, par $k\,i$.
     \end{column}
     \begin{column}{0.44\textwidth}
-      \titulito{En el firmware (STM32F103)}
-      \scriptsize
-      \begin{enumerate}\setlength{\itemsep}{0.45em}
-        \item \textbf{Arranque}: SPWM a lazo abierto con tabla senoidal
-          (\SIrange{2.1}{9.3}{Hz} en \SI{3}{s}); pasa a six-step con $d=0{,}45$.
-        \item \textbf{Paso}: TIM1 aplica PWM a una fase y LOW a otra; la tercera
-          flota. El flanco esperado alterna $\uparrow$/$\downarrow$.
-        \item \textbf{Cruce}: los LM339 se muestrean en el centro del pulso PWM,
-          sólo en la fase flotante; dos muestras confirman el cruce y hay
-          \emph{blanking} después de conmutar.
-        \item \textbf{Conmutación diferida}: un compare de TIM2 cambia el paso
-          $T_{60}/4$ ($15^\circ$) después del cruce, con $T_{60}$ promediado en
-          6 intervalos. Se adelanta al ideal por el atraso del filtro y de la
+      \titulito{Máquina de estados del firmware}
+      \centering
+      \begin{tikzpicture}[font=\tiny, >={Stealth[length=4pt]},
+          est/.style={draw=azul, fill=azul!6, rounded corners=3pt, align=center,
+            minimum width=2.25cm, minimum height=0.95cm, inner sep=2pt},
+          tr/.style={->, thick, gris!90!black},
+          lbl/.style={font=\tiny, align=center, text=gris!80!black}]
+        \node[est, draw=gris, fill=grisclaro] (idle) at (0,0)
+          {\textbf{IDLE}\\motor parado};
+        \node[est] (arr) at (3.6,0)
+          {\textbf{ARRANQUE}\\SPWM a lazo abierto\\\SIrange{2.1}{9.3}{Hz} en \SI{3}{s}};
+        \node[est] (run) at (3.6,-2.0)
+          {\textbf{RUNNING}\\six-step por cruces\\$d=0{,}20$ fijo};
+        \node[est, draw=acento, fill=acento!8] (cl) at (0,-2.0)
+          {\textbf{CLOSEDLOOP}\\six-step + PI\\cada \SI{2}{ms}};
+        \draw[tr] (idle) -- node[lbl, above] {START} (arr);
+        \draw[tr] (arr) -- node[lbl, right] {fin de\\la rampa} (run);
+        \draw[tr] ([yshift=0.18cm]run.west) -- node[lbl, above] {cruces consistentes\\($\pm25$\,\%)} ([yshift=0.18cm]cl.east);
+        \draw[tr] ([yshift=-0.18cm]cl.east) -- node[lbl, below] {pierde la\\consistencia} ([yshift=-0.18cm]run.west);
+        \draw[tr, rojo] (run.east) -- ++(0.3,0) |- (arr.east);
+        \node[lbl, text=rojo, anchor=north east] at ($(run.south east)+(0.3,-0.05)$)
+          {bloqueo o \SI{4.5}{s} sin enganchar:\\frena \SI{0.5}{s} y reintenta};
+        \draw[tr, dashed] (cl.north) -- node[lbl, left] {STOP /\\ESTOP} (idle.south);
+      \end{tikzpicture}
+
+      \vspace{0.15em}
+      \raggedright\scriptsize
+      \begin{itemize}\setlength{\itemsep}{0.25em}
+        \item \textbf{Cruce}: se lee el comparador de la fase flotante en el centro
+          del pulso PWM; dos muestras lo confirman y se ignora el transitorio
+          después de conmutar.
+        \item \textbf{Conmutación diferida}: el paso cambia $T_{60}/4$ ($15^\circ$)
+          después del cruce, antes del ideal, por el atraso del filtro y de la
           detección.
         \item \textbf{Velocidad}: $\hat n=30/(p\,T_{zc})$, con $T_{zc}$ medio
-          período eléctrico. Con cruces consistentes ($\pm25$\,\%) pasa a
-          \texttt{CLOSEDLOOP}: PI cada \SI{2}{ms}.
-      \end{enumerate}
+          período eléctrico.
+      \end{itemize}
     \end{column}
   \end{columns}
 \end{frame}
@@ -322,7 +342,7 @@
         $J=J_1+J_2$ & \SI{3.4e-5}{kg.m^2} & $J=\tau\,B_t$ \\
         $B$ aire / agua & \num{0.54e-5} / \num{1.1e-5} & $B=B_t-k^2/R$ [N\,m\,s/rad] \\
         $J_2$ (píldora) & \SI{1.7e-7}{kg.m^2} & geometría de la barra \\
-        $T_{\max}$ & \SI{2.3}{mN.m} & desenganche en agua, 3900 rpm \\
+        $T_{\max}$ & \SI{2.3}{mN.m} & estimado en agua, 266 mL \\
         \bottomrule
       \end{tabular}}
     \end{column}
@@ -396,9 +416,8 @@
       \tiny
       $b_{fl}=B_{agua}-B_{aire}=\SI{5.5e-6}{N.m.s/rad}$ y $c_{fl}=0$ (en agua el par
       crece lineal con $n$); $T_{C1}=0{,}2$ y $T_{C2}=\SI{0.1}{mN.m}$, estimados;
-      $\tanh$ suaviza el signo ($\omega_f=\SI{5}{rad/s}$). Para otro líquido:
-      $T_f=\lambda\,T_{agua}$, con $\lambda=(\rho/\rho_a)^{1-\alpha}(\mu/\mu_a)^{\alpha}$
-      y $\alpha\approx0{,}07$.
+      $\tanh$ suaviza el signo ($\omega_f=\SI{5}{rad/s}$). Para cada líquido se puede
+      estimar el arrastre en régimen. El límite de acople también depende de la aceleración.
     \end{column}
     \begin{column}{0.51\textwidth}
       \titulito{Espacio de estados no lineal}
@@ -431,8 +450,8 @@
         \end{bmatrix}
       \]
       $B=\partial f/\partial u=[\,V_{bus}/L\ \ 0\ \ 0\ \ 0\,]^\mathsf{T}$.
-      $K_\delta=T_{\max}\cos\delta^*$ es la rigidez del acople: depende del punto
-      de operación y \textbf{se anula a $90^\circ$}. $B_2=b_2+b_{fl}+2c_{fl}\,\omega_0$.
+      La rigidez $K_\delta=T_{\max}\cos\delta^*$ \textbf{se anula a $90^\circ$}.
+      $B_2=b_2+b_{fl}+2c_{fl}\,\omega_0$.
     \end{column}
   \end{columns}
 \end{frame}
@@ -533,9 +552,8 @@
   {\color{grisclaro}\hrule height 0.6pt}
   \vspace{0.35em}
   \scriptsize
-  \textbf{\color{azul}Otras:} fricción seca (Coulomb) y caída $V_0$ del puente,
-  constantes que desaparecen en pequeña señal; arrastre del fluido no lineal en
-  $\rho$ y $\mu$, que se escala con $\lambda$.
+  La fricción seca y la caída $V_0$ se cancelan en pequeña señal.
+  El arrastre varía con la velocidad y el líquido.
 \end{frame}
 
 % =====================================================================
@@ -631,4 +649,33 @@
   \end{columns}
 \end{frame}
 
+% =====================================================================
+% 8. Cierre
+% =====================================================================
+\begin{frame}{Conclusiones y mejoras futuras}
+  \noindent{\color{azul}El PI reguló la velocidad del rotor. Para mantener la píldora sincronizada, también fue necesario limitar la pendiente de la consigna.\par}
+  \vspace{0.35cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.49\textwidth}
+      \titulito{Resultados en el banco}
+      \small
+      En tres subidas de 1000 a 1250 rpm con agua, el sobrepaso fue del
+      \textbf{6\,\%}. El tiempo de establecimiento varió entre 0,9 y 1,2 s.
+      En algunos ensayos superó el objetivo de 1 s.\par
+      \vspace{0.38cm}
+      El rotor alcanzó las 2800 rpm en las tres rampas. La píldora mantuvo
+      el sincronismo a \textbf{400 y 800 rpm/s}, pero lo perdió a
+      \textbf{1200 rpm/s}.
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \titulito{Mejoras futuras}
+      \small
+      \begin{itemize}\setlength{\itemsep}{0.32cm}
+        \item Medir simultáneamente la velocidad del rotor y la de la píldora para validar el modelo de acoplamiento.
+        \item Ensayar rampas intermedias entre 800 y 1200 rpm/s con el mismo volumen de agua.
+        \item Evaluar si la caída de corriente permite detectar el desenganche en forma automática.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
 \end{document}
